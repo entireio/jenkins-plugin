@@ -17,8 +17,11 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import jenkins.branch.BranchSource;
+import jenkins.model.Jenkins;
 import jenkins.plugins.git.AbstractGitSCMSource;
 import jenkins.plugins.git.GitBranchSCMHead;
 import jenkins.scm.api.SCMEvent;
@@ -28,6 +31,7 @@ import jenkins.scm.api.SCMHeadObserver;
 import jenkins.scm.api.SCMRevision;
 import jenkins.scm.api.SCMSourceCriteria;
 import jenkins.scm.api.mixin.ChangeRequestCheckoutStrategy;
+import jenkins.scm.api.trait.SCMSourceTrait;
 import org.jenkinsci.plugins.workflow.job.WorkflowJob;
 import org.jenkinsci.plugins.workflow.job.WorkflowRun;
 import org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject;
@@ -88,9 +92,8 @@ class EntireSCMSourceTest {
                 source.fetch(HAS_JENKINSFILE, SCMHeadObserver.collect(), TaskListener.NULL);
         collector.result().forEach((head, revision) -> heads.put(head.getName(), revision));
 
-        assertThat(heads.keySet(), containsInAnyOrder("main", "feature", "CHANGE-3"));
+        assertThat(heads.keySet(), containsInAnyOrder("main", "CHANGE-3"));
         assertThat(hash(heads.get("main")), is(repository.sha("main")));
-        assertThat(hash(heads.get("feature")), is(repository.sha("feature")));
         assertThat(hash(heads.get("CHANGE-3")), is(repository.sha("feature")));
         TrailChangeSCMHead change = (TrailChangeSCMHead) heads.get("CHANGE-3").getHead();
         assertThat(change.getId(), is("3"));
@@ -99,6 +102,67 @@ class EntireSCMSourceTest {
         assertThat(change.getCheckoutStrategy(), is(ChangeRequestCheckoutStrategy.HEAD));
         assertThat(change.getTitle(), is("Change 3"));
         assertThat(entire.mints, everyItem(is("repo_1 {\"contents\":\"read\"}")));
+    }
+
+    @Test
+    void theBranchStrategyDecidesWhetherTrailChangeBranchesAreBuilt(JenkinsRule r) throws Exception {
+        entire.register();
+
+        assertThat(
+                headNames(new BranchDiscoveryTrait(), new TrailChangeDiscoveryTrait()),
+                containsInAnyOrder("main", "CHANGE-3"));
+        assertThat(
+                headNames(
+                        new BranchDiscoveryTrait(BranchDiscoveryTrait.ONLY_TRAIL_CHANGE_BRANCHES),
+                        new TrailChangeDiscoveryTrait()),
+                containsInAnyOrder("feature", "CHANGE-3"));
+        assertThat(
+                headNames(new BranchDiscoveryTrait(BranchDiscoveryTrait.ALL_BRANCHES), new TrailChangeDiscoveryTrait()),
+                containsInAnyOrder("main", "feature", "CHANGE-3"));
+        assertThat(headNames(new BranchDiscoveryTrait()), containsInAnyOrder("main"));
+    }
+
+    @Test
+    void configurationsSavedWithoutAStrategyExcludeTrailChangeBranches(JenkinsRule r) {
+        BranchDiscoveryTrait trait = (BranchDiscoveryTrait)
+                Jenkins.XSTREAM2.fromXML("<io.jenkins.plugins.entire.scm.BranchDiscoveryTrait/>");
+
+        assertThat(trait.getStrategyId(), is(BranchDiscoveryTrait.EXCLUDE_TRAIL_CHANGE_BRANCHES));
+    }
+
+    @Test
+    void refEventsForATrailChangeBranchDoNotAddABranchJob(JenkinsRule r) throws Exception {
+        entire.register();
+        WorkflowMultiBranchProject project = r.jenkins.createProject(WorkflowMultiBranchProject.class, "api");
+        project.getSourcesList().add(new BranchSource(new EntireSCMSource(FakeEntire.CREDENTIALS_ID, "repo_1")));
+        project.scheduleBuild2(0).getFuture().get();
+        r.waitUntilNoActivity();
+        WorkflowRun change = build(r, project, "CHANGE-3");
+
+        String sha = repository.write("feature", "src/feature.txt", "feature, again");
+        assertThat(EntireSCMEvents.fireRef(SCMEvent.Type.UPDATED, "repo_1", "refs/heads/feature", sha), is(true));
+        assertThat(
+                EntireSCMEvents.fireTrailChange(SCMEvent.Type.UPDATED, "repo_1", 3, "feature", "main", sha), is(true));
+
+        long deadline = System.currentTimeMillis() + 60_000;
+        while (project.getItem("CHANGE-3").getLastBuild().getNumber() == change.getNumber()
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(100);
+        }
+        r.waitUntilNoActivity();
+        r.assertLogContains(sha, build(r, project, "CHANGE-3"));
+        assertThat(project.getItem("feature"), nullValue());
+    }
+
+    private Set<String> headNames(SCMSourceTrait... traits) throws Exception {
+        EntireSCMSource source = new EntireSCMSource(FakeEntire.CREDENTIALS_ID, "repo_1");
+        source.setTraits(List.of(traits));
+        Set<String> names = new TreeSet<>();
+        source.fetch(HAS_JENKINSFILE, SCMHeadObserver.collect(), TaskListener.NULL)
+                .result()
+                .keySet()
+                .forEach(head -> names.add(head.getName()));
+        return names;
     }
 
     @Test

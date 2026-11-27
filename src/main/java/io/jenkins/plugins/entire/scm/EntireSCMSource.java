@@ -25,10 +25,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 import jenkins.model.Jenkins;
 import jenkins.plugins.git.AbstractGitSCMSource;
 import jenkins.plugins.git.GitBranchSCMHead;
@@ -175,10 +177,22 @@ public class EntireSCMSource extends AbstractGitSCMSource {
         Repository repo = resolveRepository(plugin);
         EntireClient client = plugin.client();
         try (EntireSCMSourceContext.Request request = context.newRequest(this, listener)) {
+            Set<SCMHead> includes = observer.getIncludes();
+            boolean discoverBranches = context.wantBranches() && mayInclude(includes, GitBranchSCMHead.class);
+            boolean discoverChanges = context.wantTrailChanges() && mayInclude(includes, TrailChangeSCMHead.class);
+            List<Change> changes = List.of();
+            if (discoverChanges || (discoverBranches && context.wantTrailChangeBranches())) {
+                listener.getLogger().println("Listing open trail changes...");
+                changes = client.listChanges(repo, OPEN_CHANGE_STATUSES);
+                request.setTrailChangeBranches(changes.stream()
+                        .map(Change::branch)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet()));
+            }
             listener.getLogger().println("Listing branches of " + repo.fullName() + "...");
             Map<String, String> branches =
                     branches(repo, new EntireRepositoryCredentials(plugin, repositoryId), null, listener);
-            if (context.wantBranches()) {
+            if (discoverBranches) {
                 for (Map.Entry<String, String> branch : branches.entrySet()) {
                     GitBranchSCMHead head = new GitBranchSCMHead(branch.getKey());
                     if (request.process(
@@ -191,9 +205,7 @@ public class EntireSCMSource extends AbstractGitSCMSource {
                 }
                 listener.getLogger().format("Processed %d branches%n", branches.size());
             }
-            if (context.wantTrailChanges() && mayInclude(observer.getIncludes(), TrailChangeSCMHead.class)) {
-                listener.getLogger().println("Listing open trail changes...");
-                List<Change> changes = client.listChanges(repo, OPEN_CHANGE_STATUSES);
+            if (discoverChanges) {
                 for (Change change : changes) {
                     String sha = change.branch() == null ? null : branches.get(change.branch());
                     if (sha == null) {

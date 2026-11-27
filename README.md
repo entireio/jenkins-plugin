@@ -20,7 +20,7 @@ To rotate the key, add a new credential and register its public key alongside th
 - **Multibranch Pipeline**: add an **Entire** branch source, pick the credential, then pick the repository from the list the installation covers.
 - **Organization Folder**: add an **Entire installation** navigator and pick the credential. It creates a Multibranch Pipeline for each repository with a `Jenkinsfile`.
 
-Branches become branch jobs. Open and draft trail changes become `CHANGE-<n>` jobs, with `CHANGE_BRANCH` and `CHANGE_TARGET` set. Branches under `entire/` are skipped. Checkouts use a token minted for that one repository; build agents receive only the token. Installation tokens last 45 minutes, and each step that sends one to an agent gets one with at least 30 minutes left. Git commands that keep using one token for longer, such as inside a long `withCredentials` block, will fail.
+Open and draft trail changes become `CHANGE-<n>` jobs, with `CHANGE_BRANCH` and `CHANGE_TARGET` set. Other branches become branch jobs. A branch with an open trail change builds only as its `CHANGE-<n>` job, so each commit is built once; to change that, pick another **Strategy** under **Discover branches**. Branches under `entire/` are skipped. Checkouts use a token minted for that one repository; build agents receive only the token. Installation tokens last 45 minutes, and each step that sends one to an agent gets one with at least 30 minutes left. Git commands that keep using one token for longer, such as inside a long `withCredentials` block, will fail.
 
 ### Webhook
 
@@ -59,7 +59,7 @@ Pilot: one private plugin per Jenkins instance, with events pushed to a public e
 - [x] Webhook endpoint: verify deliveries and turn `ref` and trail change events into `SCMHeadEvent`s
 - [x] Report builds and stages as check runs through a checks-api `ChecksPublisher`
 - [x] Setup docs for discovery, webhooks and checks, and their permissions
-- [ ] Try the pilot against a real Entire installation
+- [x] Try the pilot against a real Entire installation
 
 Later:
 
