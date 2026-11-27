@@ -1,0 +1,3 @@
+I'm looking at building a plugin for jenkins that allows it to use entire as it's git repositories (https://claude.ai/artifact/8KcUTKR6a2W7r5yaLmYe1S?sk=iO_QSXzC9No0A9m0elsfBg)
+
+I've created a bare repo, but I know very little about jenkins plugins
