@@ -1,0 +1,1 @@
+I'm not sure if we'll use github or entire.com to host this repo.  If it's entire.com there isn't a dependabot/renovate available.  I suspect we'll use entire.com
