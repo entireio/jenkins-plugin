@@ -148,6 +148,22 @@ class EntireClientTest {
     }
 
     @Test
+    void remintsWhenTheCachedTokenExpiresBeforeTheCallersMinimum() throws Exception {
+        respond(BASE + "/access-tokens", 201, token("2026-11-27T00:45:00Z"));
+
+        client.accessToken("repo_01M3", Map.of("contents", "read"));
+        clock.advance(Duration.ofMinutes(15));
+        client.accessToken("repo_01M3", Map.of("contents", "read"), Duration.ofMinutes(30));
+        assertThat(requests, hasSize(1));
+
+        clock.advance(Duration.ofMinutes(1));
+        client.accessToken("repo_01M3", Map.of("contents", "read"));
+        assertThat(requests, hasSize(1));
+        client.accessToken("repo_01M3", Map.of("contents", "read"), Duration.ofMinutes(30));
+        assertThat(requests, hasSize(2));
+    }
+
+    @Test
     void refreshesShortLivedTokensHalfwayThrough() throws Exception {
         respond(BASE + "/access-tokens", 201, token("2026-11-27T00:08:00Z"));
 

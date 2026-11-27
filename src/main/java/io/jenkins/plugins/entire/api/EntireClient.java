@@ -2,16 +2,20 @@ package io.jenkins.plugins.entire.api;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.security.PrivateKey;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -70,14 +74,23 @@ public final class EntireClient {
      */
     public AccessToken accessToken(String repositoryId, Map<String, String> permissions)
             throws IOException, InterruptedException {
+        return accessToken(repositoryId, permissions, Duration.ZERO);
+    }
+
+    /**
+     * Like {@link #accessToken(String, Map)}, but re-mints when the cached token would expire within
+     * {@code minimumValidity}, for callers that hold on to the token.
+     */
+    public AccessToken accessToken(String repositoryId, Map<String, String> permissions, Duration minimumValidity)
+            throws IOException, InterruptedException {
         TokenScope scope = new TokenScope(repositoryId, new TreeMap<>(permissions));
         CachedToken cached = tokens.get(scope);
-        if (cached != null && cached.isFresh(clock.instant())) {
+        if (cached != null && cached.isUsable(clock.instant(), minimumValidity)) {
             return cached.token();
         }
         synchronized (mintLocks.computeIfAbsent(scope, s -> new Object())) {
             cached = tokens.get(scope);
-            if (cached != null && cached.isFresh(clock.instant())) {
+            if (cached != null && cached.isUsable(clock.instant(), minimumValidity)) {
                 return cached.token();
             }
             Instant mintedAt = clock.instant();
@@ -144,11 +157,132 @@ public final class EntireClient {
         return JSONObject.fromObject(response.body());
     }
 
+    /**
+     * Reports one check suite, and any runs in it, on a commit, at the repository's processing primary.
+     *
+     * @param sha the full commit SHA
+     * @param request a {@code CheckRunsWrite} document
+     * @return the {@code CheckRunsWriteResult}
+     */
+    public JSONObject writeCheckRuns(Repository repository, String sha, JSONObject request)
+            throws IOException, InterruptedException {
+        if (repository.apiBaseUrl() == null) {
+            throw new IOException("Repository " + repository.id() + " has no processing primary");
+        }
+        AccessToken token = accessToken(repository.id(), Map.of("checks", "write"));
+        URI uri = URI.create(repository.apiBaseUrl().replaceAll("/+$", "") + "/api/v1/repos/" + repository.id()
+                + "/commits/" + sha + "/check-runs");
+        HttpRequest httpRequest = HttpRequest.newBuilder(uri)
+                .timeout(TIMEOUT)
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + token.token())
+                .POST(HttpRequest.BodyPublishers.ofString(request.toString()))
+                .build();
+        HttpResponse<String> response = http.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() / 100 != 2) {
+            throw EntireApiException.from(response);
+        }
+        return JSONObject.fromObject(response.body());
+    }
+
+    /**
+     * The repository's trail changes, most recently updated first.
+     *
+     * @param statuses for example {@code open} and {@code draft}; empty for every status
+     */
+    public List<Change> listChanges(Repository repository, Collection<String> statuses)
+            throws IOException, InterruptedException {
+        List<Change> changes = new ArrayList<>();
+        String cursor = null;
+        do {
+            StringBuilder query = new StringBuilder("per_page=100");
+            if (!statuses.isEmpty()) {
+                query.append("&status=").append(encode(String.join(",", statuses)));
+            }
+            if (cursor != null) {
+                query.append("&cursor=").append(encode(cursor));
+            }
+            JSONObject body = sendToRepository(repository, "changes", query.toString());
+            JSONArray items = body.optJSONArray("items");
+            if (items != null) {
+                for (Object element : items) {
+                    JSONObject item = (JSONObject) element;
+                    changes.add(new Change(
+                            Json.string(item, "id"),
+                            item.getLong("number"),
+                            Json.string(item, "title"),
+                            Json.string(item, "status"),
+                            Json.string(item, "branch"),
+                            Json.string(item, "base"),
+                            Json.string(item, "url")));
+                }
+            }
+            cursor = Json.string(body, "next_cursor");
+        } while (cursor != null && !cursor.isEmpty());
+        return changes;
+    }
+
+    /**
+     * Lists one directory of the repository.
+     *
+     * @param path relative to the repository root; empty for the root
+     * @return empty when the ref resolves but the path is absent or names a file
+     */
+    public Optional<List<TreeEntry>> tree(Repository repository, String ref, String path)
+            throws IOException, InterruptedException {
+        String query = "ref=" + encode(ref) + (path.isEmpty() ? "" : "&path=" + encode(path));
+        JSONObject body;
+        try {
+            body = sendToRepository(repository, "tree", query);
+        } catch (EntireApiException e) {
+            if (e.getStatus() == 404 && e.getCode() != null && e.getCode().endsWith("path-not-found")) {
+                return Optional.empty();
+            }
+            throw e;
+        }
+        List<TreeEntry> entries = new ArrayList<>();
+        JSONArray array = body.optJSONArray("entries");
+        if (array != null) {
+            for (Object element : array) {
+                JSONObject entry = (JSONObject) element;
+                entries.add(new TreeEntry(
+                        Json.string(entry, "path"), Json.string(entry, "type"), Json.string(entry, "mode")));
+            }
+        }
+        return Optional.of(entries);
+    }
+
+    private JSONObject sendToRepository(Repository repository, String resource, String query)
+            throws IOException, InterruptedException {
+        if (repository.apiBaseUrl() == null) {
+            throw new IOException("Repository " + repository.id() + " has no processing primary placement yet");
+        }
+        String token = accessToken(repository.id(), Map.of("contents", "read")).token();
+        URI uri = URI.create(repository.apiBaseUrl().replaceAll("/+$", "") + "/api/v1/repos/" + encode(repository.id())
+                + "/" + resource + "?" + query);
+        HttpRequest request = HttpRequest.newBuilder(uri)
+                .timeout(TIMEOUT)
+                .header("Accept", "application/json")
+                .header("Authorization", "Bearer " + token)
+                .GET()
+                .build();
+        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() / 100 != 2) {
+            throw EntireApiException.from(response);
+        }
+        return JSONObject.fromObject(response.body());
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
     private record TokenScope(String repositoryId, Map<String, String> permissions) {}
 
     private record CachedToken(AccessToken token, Instant refreshAt) {
-        boolean isFresh(Instant now) {
-            return now.isBefore(refreshAt);
+        boolean isUsable(Instant now, Duration minimumValidity) {
+            return now.isBefore(refreshAt) && !now.plus(minimumValidity).isAfter(token.expiresAt());
         }
     }
 }
