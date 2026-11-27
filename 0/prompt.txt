@@ -1,0 +1,1 @@
+So can the jenkins plugin generate a private/public key pair on installation?
