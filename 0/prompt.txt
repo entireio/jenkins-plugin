@@ -1,0 +1,3 @@
+Base directory for this skill: /Users/patleamon/.claude/skills/synced/15c59575-010f-483d-b3ad-83e0f09c6dba_92071055-9826-48eb-aabd-b8c0a1f426ac/docs
+
+Everything about docs is served by the docs connector — follow its instructions (they say what to call first). If no docs tools are present (they may be listed as pages tools on some accounts), say so.
