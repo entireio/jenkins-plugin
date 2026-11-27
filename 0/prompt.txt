@@ -1,0 +1,115 @@
+remove the worktrees
+
+---
+
+start mvn hpi:run so I can try it
+
+---
+
+"
+
+<pasted_content id="a332">
+Started by user unknown or anonymous
+[Fri Nov 27 13:46:50 AEDT 2026] Starting branch indexing...
+ > git --version # timeout=10
+ > git --version # 'git version 2.56.1'
+using GIT_ASKPASS to set credentials Entire installation token for REDACTED
+ > git ls-remote --symref -- https://aws-ap-southeast-2.entire.io/et/stiak/aaa-repo-testing.git # timeout=10
+using GIT_ASKPASS to set credentials Entire installation token for REDACTED
+ > git ls-remote -- https://aws-ap-southeast-2.entire.io/et/stiak/aaa-repo-testing.git # timeout=10
+Listing branches of stiak/aaa-repo-testing...
+ > git --version # timeout=10
+ > git --version # 'git version 2.56.1'
+using GIT_ASKPASS to set credentials Entire installation token for REDACTED
+ > git ls-remote -h -- https://aws-ap-southeast-2.entire.io/et/stiak/aaa-repo-testing.git # timeout=10
+Processed 0 branches
+Listing open trail changes...
+Processed 0 trail changes
+[Fri Nov 27 13:46:59 AEDT 2026] Finished branch indexing. Indexing took 8.2 sec
+Finished: SUCCESS
+</pasted_content id="a332">
+
+"
+
+---
+
+It's an empty repo.  Should I push something to it and try again?
+
+---
+
+<pasted_content id="a332">
+Branch indexing
+ > git --version # timeout=10
+ > git --version # 'git version 2.56.1'
+using GIT_ASKPASS to set credentials Entire installation token for REDACTED
+ > git ls-remote -h -- https://aws-ap-southeast-2.entire.io/et/stiak/aaa-repo-testing.git refs/heads/main # timeout=10
+Obtained Jenkinsfile from b030763ea839e4972029df1e8b5ff5033d35c902
+[Pipeline] Start of Pipeline
+[Pipeline] node
+Running on Jenkins
+ in /Users/patleamon/src/entirehq/jenkins-plugin/work/workspace/Pat_s_test_main
+[Pipeline] {
+[Pipeline] checkout
+Selected Git installation does not exist. Using Default
+The recommended git tool is: NONE
+using credential c8ccda53-87e8-4379-974f-bf73c0938972
+Cloning the remote Git repository
+Cloning with configured refspecs honoured and without tags
+Cloning repository https://aws-ap-southeast-2.entire.io/et/stiak/aaa-repo-testing.git
+ > git init /Users/patleamon/src/entirehq/jenkins-plugin/work/workspace/Pat_s_test_main # timeout=10
+Fetching upstream changes from https://aws-ap-southeast-2.entire.io/et/stiak/aaa-repo-testing.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.56.1'
+using GIT_ASKPASS to set credentials Entire installation token for REDACTED
+ > git fetch --no-tags --force --progress -- https://aws-ap-southeast-2.entire.io/et/stiak/aaa-repo-testing.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git config remote.origin.url https://aws-ap-southeast-2.entire.io/et/stiak/aaa-repo-testing.git # timeout=10
+ > git config --add remote.origin.fetch +refs/heads/*:refs/remotes/origin/* # timeout=10
+Avoid second fetch
+Checking out Revision b030763ea839e4972029df1e8b5ff5033d35c902 (main)
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f b030763ea839e4972029df1e8b5ff5033d35c902 # timeout=10
+Commit message: "Sample jenkins repo"
+First time build. Skipping changelog.
+[Pipeline] sh
++ git log -1 --oneline
+b030763 Sample jenkins repo
+[Pipeline] publishChecks
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] End of Pipeline
+Finished: SUCCESS
+</pasted_content id="a332">
+
+---
+
+Is it only listening to trail change events, or ref events too?
+
+---
+
+So did it run two builds, or just one?
+
+---
+
+Yes, they show up.  I'm still confused though.  Both the "some-other-branch" build and "CHANGE-1" build are for the same commit on the same branch.
+
+---
+
+yes, implement it with exclude as the default
+
+---
+
+you can stop it now
+
+---
+
+<task-notification>
+<task-id>bh4cuwcgw</task-id>
+<tool-use-id>toolu_019jfZGabLcJnfrpghm2kyYB</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-patleamon-src-entirehq-jenkins-plugin/6cc6c5d1-c66b-49eb-be3a-9c3c01c2ba8e/tasks/bh4cuwcgw.output</output-file>
+<status>failed</status>
+<summary>Background command "Start local Jenkins with the plugin on port 8080" failed with exit code 1</summary>
+</task-notification>
+
+---
+
+commit
