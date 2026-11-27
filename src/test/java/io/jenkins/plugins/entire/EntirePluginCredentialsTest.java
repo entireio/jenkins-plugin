@@ -5,6 +5,8 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.SystemCredentialsProvider;
@@ -59,6 +61,9 @@ class EntirePluginCredentialsTest {
             assertThat(saved, hasSize(1));
             assertThat(saved.get(0).getId(), is("entire"));
             assertThat(saved.get(0).getPublicKey(), is(shown));
+            assertThat(saved.get(0).getPluginSlug(), is("jenkins-acme"));
+            assertThat(saved.get(0).getInstallationId(), is("ins_01ABC"));
+            assertThat(saved.get(0).getCoreUrl(), is("https://us.auth.entire.io"));
         }
     }
 
@@ -80,6 +85,19 @@ class EntirePluginCredentialsTest {
         assertThat(saved.getPrivateKey().getPlainText(), is(pair.getPrivateKey().getPlainText()));
     }
 
+    @Test
+    void clientNeedsTheInstallationDetails(JenkinsRule r) {
+        EntirePluginCredentials credentials = credentials(Ed25519KeyPair.generate());
+        credentials.setPluginSlug("jenkins-acme");
+        credentials.setCoreUrl("https://us.auth.entire.io");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, credentials::client);
+        assertThat(e.getMessage(), containsString("installation ID"));
+
+        credentials.setInstallationId("ins_01ABC");
+        assertThat(credentials.client(), notNullValue());
+    }
+
     // The dialogs are fragments whose scripts expect the surrounding credentials page, so they are rendered
     // without JavaScript and submitted as the JSON form data the browser would build from them.
     private static HtmlPage dialog(JenkinsRule.WebClient wc, String path) throws Exception {
@@ -98,7 +116,10 @@ class EntirePluginCredentialsTest {
                 .element("id", id)
                 .element("description", description)
                 .element("privateKey", hidden(dialog, "_.privateKey"))
-                .element("publicKey", hidden(dialog, "_.publicKey"));
+                .element("publicKey", hidden(dialog, "_.publicKey"))
+                .element("pluginSlug", "jenkins-acme")
+                .element("installationId", "ins_01ABC")
+                .element("coreUrl", "https://us.auth.entire.io/");
     }
 
     private static void post(JenkinsRule.WebClient wc, String path, JSONObject json) throws Exception {

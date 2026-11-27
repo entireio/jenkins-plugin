@@ -4,12 +4,27 @@ import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.impl.BaseStandardCredentials;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Extension;
+import hudson.ProxyConfiguration;
+import hudson.Util;
+import hudson.util.FormValidation;
 import hudson.util.Secret;
+import io.jenkins.plugins.entire.api.EntireClient;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.time.Clock;
 import org.jenkinsci.Symbol;
 import org.kohsuke.stapler.DataBoundConstructor;
+import org.kohsuke.stapler.DataBoundSetter;
+import org.kohsuke.stapler.QueryParameter;
 
 public class EntirePluginCredentials extends BaseStandardCredentials {
+    private static final long serialVersionUID = 1L;
+
     private final Ed25519KeyPair keyPair;
+    private String coreUrl;
+    private String pluginSlug;
+    private String installationId;
+    private transient volatile EntireClient client;
 
     @DataBoundConstructor
     public EntirePluginCredentials(
@@ -26,6 +41,59 @@ public class EntirePluginCredentials extends BaseStandardCredentials {
         return keyPair.getPublicKey();
     }
 
+    public String getCoreUrl() {
+        return coreUrl;
+    }
+
+    @DataBoundSetter
+    public void setCoreUrl(String coreUrl) {
+        String trimmed = Util.fixEmptyAndTrim(coreUrl);
+        this.coreUrl = trimmed == null ? null : trimmed.replaceAll("/+$", "");
+        client = null;
+    }
+
+    public String getPluginSlug() {
+        return pluginSlug;
+    }
+
+    @DataBoundSetter
+    public void setPluginSlug(String pluginSlug) {
+        this.pluginSlug = Util.fixEmptyAndTrim(pluginSlug);
+        client = null;
+    }
+
+    public String getInstallationId() {
+        return installationId;
+    }
+
+    @DataBoundSetter
+    public void setInstallationId(String installationId) {
+        this.installationId = Util.fixEmptyAndTrim(installationId);
+        client = null;
+    }
+
+    /**
+     * @throws IllegalStateException if the Core URL, plugin slug or installation ID is not set yet
+     */
+    public EntireClient client() {
+        EntireClient current = client;
+        if (current == null) {
+            if (coreUrl == null || pluginSlug == null || installationId == null) {
+                throw new IllegalStateException(
+                        "Credential " + getId() + " needs a Core URL, plugin slug and installation ID");
+            }
+            current = new EntireClient(
+                    URI.create(coreUrl),
+                    pluginSlug,
+                    installationId,
+                    keyPair.toPrivateKey(),
+                    ProxyConfiguration.newHttpClient(),
+                    Clock.systemUTC());
+            client = current;
+        }
+        return current;
+    }
+
     @Extension
     @Symbol("entirePluginKey")
     public static class DescriptorImpl extends BaseStandardCredentialsDescriptor {
@@ -37,6 +105,22 @@ public class EntirePluginCredentials extends BaseStandardCredentials {
 
         public Ed25519KeyPair generateKeyPair() {
             return Ed25519KeyPair.generate();
+        }
+
+        public FormValidation doCheckCoreUrl(@QueryParameter String value) {
+            String url = Util.fixEmptyAndTrim(value);
+            if (url == null) {
+                return FormValidation.ok();
+            }
+            try {
+                URI uri = new URI(url);
+                if (!"https".equals(uri.getScheme()) || uri.getHost() == null) {
+                    return FormValidation.error("Use an https:// URL such as https://us.auth.entire.io");
+                }
+            } catch (URISyntaxException e) {
+                return FormValidation.error("Not a valid URL");
+            }
+            return FormValidation.ok();
         }
     }
 }

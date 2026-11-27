@@ -15,7 +15,7 @@ Tools are managed with [mise](https://mise.jdx.dev): run `mise install` first.
 
 Pilot: one private plugin per Jenkins instance, with events pushed to a public endpoint.
 
-- [ ] Credentials type: sign a JWT with the plugin's Ed25519 key, exchange it at `/plugins/{plugin}/installations/{id}/access-tokens`, cache the installation token and re-mint it before expiry
+- [x] Credentials type: sign a JWT with the plugin's Ed25519 key, exchange it at `/plugins/{plugin}/installations/{id}/access-tokens`, cache the installation token and re-mint it before expiry
 - [ ] Check installation token lifetime against long builds, including checkouts on agents
 - [ ] `SCMSource` for one repository: branches, trail changes as change requests, Jenkinsfile discovery
 - [ ] `SCMNavigator` for a project's repositories (Organization Folders)

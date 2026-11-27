@@ -67,6 +67,15 @@ public final class Ed25519KeyPair implements Serializable {
         return publicKey;
     }
 
+    PrivateKey toPrivateKey() {
+        try {
+            return KeyFactory.getInstance(ALGORITHM)
+                    .generatePrivate(new PKCS8EncodedKeySpec(der(PRIVATE_LABEL, privateKey.getPlainText())));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static boolean isPair(PrivateKey privateKey, PublicKey publicKey) {
         try {
             byte[] challenge = new byte[32];
