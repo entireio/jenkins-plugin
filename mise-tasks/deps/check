@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+#MISE description="Compare the Jenkins baseline, BOM and parent POM with the latest releases, and list open security warnings"
+set -euo pipefail
+
+repo=https://repo.jenkins-ci.org/public
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+metadata() { curl -fsSL "$repo/$1/maven-metadata.xml"; }
+release() { metadata "$1" | sed -n 's:.*<release>\(.*\)</release>.*:\1:p'; }
+
+baseline=$(sed -n 's:.*<jenkins.baseline>\(.*\)</jenkins.baseline>.*:\1:p' pom.xml)
+core=$(sed -n 's:.*<jenkins.version>\(.*\)</jenkins.version>.*:\1:p' pom.xml)
+core=${core//'${jenkins.baseline}'/$baseline}
+parent=$(awk '/<parent>/,/<\/parent>/' pom.xml | sed -n 's:.*<version>\(.*\)</version>.*:\1:p')
+bom=$(awk '/<artifactId>bom-/ {found=1} found && /<version>/ {print; exit}' pom.xml | sed 's:.*<version>\(.*\)</version>.*:\1:')
+
+latest_lts=$(curl -fsSL https://updates.jenkins.io/stable/latestCore.txt)
+latest_lts_line=${latest_lts%.*}
+latest_on_line=$(metadata org/jenkins-ci/main/jenkins-core | grep -oE "<version>${baseline//./\\.}\.[0-9]+</version>" | sed 's:</*version>::g' | sort -V | tail -1)
+latest_parent=$(release org/jenkins-ci/plugins/plugin)
+latest_bom=$(release "io/jenkins/tools/bom/bom-$baseline.x")
+
+status=0
+row() {
+  local mark=ok
+  if [[ $2 != "$3" ]]; then mark=OUTDATED; status=1; fi
+  printf '%-20s %-28s %-28s %s\n' "$1" "$2" "$3" "$mark"
+}
+
+printf '%-20s %-28s %-28s %s\n' "" current latest ""
+row "Jenkins core" "$core" "$latest_on_line"
+row "BOM bom-$baseline.x" "$bom" "$latest_bom"
+row "Parent POM" "$parent" "$latest_parent"
+
+if [[ $latest_lts_line != "$baseline" ]]; then
+  echo
+  echo "A newer LTS line is out: $latest_lts. Moving to it means changing jenkins.baseline to $latest_lts_line."
+  status=1
+fi
+
+mvn -B -q dependency:list -DincludeScope=runtime -DoutputFile="$tmp/deps.txt"
+awk -F: '/:(jar|hpi):/ {sub(/^ +/, "", $1); print $1 ":" $2, $4}' "$tmp/deps.txt" >"$tmp/resolved.txt"
+curl -fsSL https://updates.jenkins.io/update-center.actual.json -o "$tmp/uc.json"
+
+jq -r --arg core "$core" --rawfile deps "$tmp/resolved.txt" '
+  def affected($v): any(.versions[].pattern as $p | $v | test("^(?:" + $p + ")$"); .);
+  ($deps | split("\n") | map(select(length > 0) | split(" ") | {key: .[0], value: .[1]}) | from_entries) as $resolved
+  | (.plugins | to_entries | map({key: .key, value: (.value.gav | split(":")[0:2] | join(":"))}) | from_entries) as $ga
+  | .warnings[]
+  | if .type == "core" then
+      select(affected($core)) | "core \($core): \(.message) \(.url)"
+    else
+      $resolved[$ga[.name] // ""] as $v
+      | select($v != null and affected($v))
+      | "\(.name) \($v): \(.message) \(.url)"
+    end
+' "$tmp/uc.json" >"$tmp/warnings.txt"
+
+echo
+if [[ -s $tmp/warnings.txt ]]; then
+  echo "Security warnings:"
+  sed 's/^/  /' "$tmp/warnings.txt"
+  status=1
+else
+  echo "No security warnings for core or the $(wc -l <"$tmp/resolved.txt" | tr -d ' ') resolved dependencies."
+fi
+
+exit $status

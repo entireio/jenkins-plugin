@@ -1,0 +1,4 @@
+[tools]
+java = 'temurin-21.0.13.1+2.0.LTS'
+maven = '3.10.2'
+jq = '1.8.2'
