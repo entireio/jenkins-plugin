@@ -1,0 +1,1 @@
+We use mise to manage dependencies for a repo
