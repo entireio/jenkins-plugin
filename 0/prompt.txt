@@ -1,0 +1,1 @@
+go ahead and scaffold it with io.jenkins.plugins / entire
