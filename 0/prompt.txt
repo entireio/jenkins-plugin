@@ -1,0 +1,21 @@
+Take a look at /Users/patleamon/src/entirehq/entire-branch-source-plugin, how does it differ to the local plugin
+
+---
+
+https://docs.entire.com/api-reference/git/repositories/list-branches - returns a SHA and a name
+
+---
+
+The spec has the wrong pattern.  I'm updating it.  You can pass "repo_<ulid>" params.
+
+---
+
+Of course it does, you're using it to clone.
+
+---
+
+I've confirmed it's the short name (no refs/heads/)
+
+---
+
+commit
