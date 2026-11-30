@@ -90,6 +90,38 @@ class EntireClientRepositoryApiTest {
     }
 
     @Test
+    void listsBranchesAcrossPages() throws Exception {
+        server.createContext("/api/v1/git/repos/repo_01M3/branches", exchange -> {
+            record(exchange);
+            if (exchange.getRequestURI().getRawQuery().contains("pageToken=")) {
+                send(exchange, 200, """
+                        {"branches": [{"name": "main", "commitSHA": "2222"}]}
+                        """);
+            } else {
+                send(exchange, 200, """
+                        {"branches": [{"name": "feature/1.0", "commitSHA": "1111"}], "nextPageToken": "p 2"}
+                        """);
+            }
+        });
+
+        List<Branch> branches = client.listBranches(repository, null);
+
+        assertThat(branches, contains(new Branch("feature/1.0", "1111"), new Branch("main", "2222")));
+        assertThat(requests, contains("Bearer tok_1 pageSize=500", "Bearer tok_1 pageSize=500&pageToken=p%202"));
+    }
+
+    @Test
+    void filtersBranchesByRegex() throws Exception {
+        server.createContext("/api/v1/git/repos/repo_01M3/branches", exchange -> {
+            record(exchange);
+            send(exchange, 200, "{\"branches\": null}");
+        });
+
+        assertThat(client.listBranches(repository, "feature/1\\.0"), hasSize(0));
+        assertThat(requests, contains("Bearer tok_1 pageSize=500&regex=feature%2F1%5C.0"));
+    }
+
+    @Test
     void listsADirectory() throws Exception {
         server.createContext("/api/v1/repos/repo_01M3/tree", exchange -> {
             record(exchange);

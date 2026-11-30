@@ -1,5 +1,6 @@
 package io.jenkins.plugins.entire.api;
 
+import edu.umd.cs.findbugs.annotations.CheckForNull;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -203,7 +204,7 @@ public final class EntireClient {
             if (cursor != null) {
                 query.append("&cursor=").append(encode(cursor));
             }
-            JSONObject body = sendToRepository(repository, "changes", query.toString());
+            JSONObject body = sendToRepository(repository, "repos", "changes", query.toString());
             JSONArray items = body.optJSONArray("items");
             if (items != null) {
                 for (Object element : items) {
@@ -234,7 +235,7 @@ public final class EntireClient {
         String query = "ref=" + encode(ref) + (path.isEmpty() ? "" : "&path=" + encode(path));
         JSONObject body;
         try {
-            body = sendToRepository(repository, "tree", query);
+            body = sendToRepository(repository, "repos", "tree", query);
         } catch (EntireApiException e) {
             if (e.getStatus() == 404 && e.getCode() != null && e.getCode().endsWith("path-not-found")) {
                 return Optional.empty();
@@ -253,14 +254,44 @@ public final class EntireClient {
         return Optional.of(entries);
     }
 
-    private JSONObject sendToRepository(Repository repository, String resource, String query)
+    /**
+     * The repository's branches and the commits they point to.
+     *
+     * @param regex keeps only branches whose names match; null for every branch
+     */
+    public List<Branch> listBranches(Repository repository, @CheckForNull String regex)
+            throws IOException, InterruptedException {
+        List<Branch> branches = new ArrayList<>();
+        String pageToken = null;
+        do {
+            StringBuilder query = new StringBuilder("pageSize=500");
+            if (regex != null) {
+                query.append("&regex=").append(encode(regex));
+            }
+            if (pageToken != null) {
+                query.append("&pageToken=").append(encode(pageToken));
+            }
+            JSONObject body = sendToRepository(repository, "git/repos", "branches", query.toString());
+            JSONArray items = body.optJSONArray("branches");
+            if (items != null) {
+                for (Object element : items) {
+                    JSONObject item = (JSONObject) element;
+                    branches.add(new Branch(Json.string(item, "name"), Json.string(item, "commitSHA")));
+                }
+            }
+            pageToken = Json.string(body, "nextPageToken");
+        } while (pageToken != null && !pageToken.isEmpty());
+        return branches;
+    }
+
+    private JSONObject sendToRepository(Repository repository, String collection, String resource, String query)
             throws IOException, InterruptedException {
         if (repository.apiBaseUrl() == null) {
             throw new IOException("Repository " + repository.id() + " has no processing primary placement yet");
         }
         String token = accessToken(repository.id(), Map.of("contents", "read")).token();
-        URI uri = URI.create(repository.apiBaseUrl().replaceAll("/+$", "") + "/api/v1/repos/" + encode(repository.id())
-                + "/" + resource + "?" + query);
+        URI uri = URI.create(repository.apiBaseUrl().replaceAll("/+$", "") + "/api/v1/" + collection + "/"
+                + encode(repository.id()) + "/" + resource + "?" + query);
         HttpRequest request = HttpRequest.newBuilder(uri)
                 .timeout(TIMEOUT)
                 .header("Accept", "application/json")

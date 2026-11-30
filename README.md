@@ -36,7 +36,7 @@ Builds of Entire jobs report to the commit they built as Entire check runs: a "J
 
 | Permission | Needed for |
 | --- | --- |
-| `contents:read` | Checking out code, listing trail changes and finding Jenkinsfiles. Entire also requires it before it sends `ref` and trail change events. |
+| `contents:read` | Checking out code, listing branches and trail changes, and finding Jenkinsfiles. Entire also requires it before it sends `ref` and trail change events. |
 | `checks:write` | Reporting builds as check runs. |
 
 ## Development
@@ -70,6 +70,5 @@ Later:
 - [ ] Webhook: handle installation events (such as repositories added) by rescanning Organization Folders
 - [ ] Webhook: check each delivery's `core_url` against trusted Cores, as Entire's docs recommend
 - [ ] Webhook tests take 40 to 100 seconds; find out why and speed them up
-- [ ] Discovery: list branches through Entire's API instead of `git ls-remote`, once an endpoint accepts the installation's repository IDs
 - [ ] Discovery: offer a merge-with-target checkout for trail changes, not only the change's head
 - [ ] Discovery: handle two repositories with the same `full_name` (such as a repository and a mirror) in one Organization Folder

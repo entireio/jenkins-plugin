@@ -6,17 +6,15 @@ import com.cloudbees.plugins.credentials.common.StandardListBoxModel;
 import com.cloudbees.plugins.credentials.common.StandardUsernameCredentials;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.NonNull;
-import hudson.EnvVars;
 import hudson.Extension;
 import hudson.Util;
 import hudson.model.Action;
 import hudson.model.Item;
 import hudson.model.TaskListener;
-import hudson.plugins.git.GitException;
-import hudson.plugins.git.GitTool;
 import hudson.security.ACL;
 import hudson.util.ListBoxModel;
 import io.jenkins.plugins.entire.EntirePluginCredentials;
+import io.jenkins.plugins.entire.api.Branch;
 import io.jenkins.plugins.entire.api.Change;
 import io.jenkins.plugins.entire.api.EntireClient;
 import io.jenkins.plugins.entire.api.Repository;
@@ -54,10 +52,7 @@ import jenkins.scm.impl.form.NamedArrayList;
 import jenkins.scm.impl.trait.Discovery;
 import jenkins.scm.impl.trait.Selection;
 import org.eclipse.jgit.lib.Constants;
-import org.eclipse.jgit.lib.ObjectId;
 import org.jenkinsci.Symbol;
-import org.jenkinsci.plugins.gitclient.Git;
-import org.jenkinsci.plugins.gitclient.GitClient;
 import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
@@ -190,8 +185,7 @@ public class EntireSCMSource extends AbstractGitSCMSource {
                         .collect(Collectors.toSet()));
             }
             listener.getLogger().println("Listing branches of " + repo.fullName() + "...");
-            Map<String, String> branches =
-                    branches(repo, new EntireRepositoryCredentials(plugin, repositoryId), null, listener);
+            Map<String, String> branches = branches(client, repo, null);
             if (discoverBranches) {
                 for (Map.Entry<String, String> branch : branches.entrySet()) {
                     GitBranchSCMHead head = new GitBranchSCMHead(branch.getKey());
@@ -254,12 +248,7 @@ public class EntireSCMSource extends AbstractGitSCMSource {
         }
         EntirePluginCredentials plugin = pluginCredentials();
         Repository repo = resolveRepository(plugin);
-        String sha = branches(
-                        repo,
-                        new EntireRepositoryCredentials(plugin, repositoryId),
-                        Constants.R_HEADS + branch,
-                        listener)
-                .get(branch);
+        String sha = branches(plugin.client(), repo, literal(branch)).get(branch);
         if (sha == null) {
             return null;
         }
@@ -268,35 +257,19 @@ public class EntireSCMSource extends AbstractGitSCMSource {
                 : new SCMRevisionImpl(head, sha);
     }
 
-    private Map<String, String> branches(
-            Repository repo,
-            StandardUsernameCredentials credentials,
-            @CheckForNull String pattern,
-            TaskListener listener)
+    private static Map<String, String> branches(EntireClient client, Repository repo, @CheckForNull String regex)
             throws IOException, InterruptedException {
-        Git git = Git.with(listener, new EnvVars(EnvVars.masterEnvVars));
-        GitTool tool = resolveGitTool(null, listener);
-        if (tool != null) {
-            git.using(tool.getGitExe());
-        }
-        GitClient client = git.getClient();
-        client.addDefaultCredentials(credentials);
-        Map<String, ObjectId> refs;
-        try {
-            refs = client.getRemoteReferences(repo.cloneUrl(), pattern, true, false);
-        } catch (GitException e) {
-            throw new IOException(e);
-        }
         Map<String, String> branches = new TreeMap<>();
-        for (Map.Entry<String, ObjectId> ref : refs.entrySet()) {
-            String name = ref.getKey().startsWith(Constants.R_HEADS)
-                    ? ref.getKey().substring(Constants.R_HEADS.length())
-                    : ref.getKey();
-            if (!name.startsWith(RESERVED_BRANCH_PREFIX)) {
-                branches.put(name, ref.getValue().name());
+        for (Branch branch : client.listBranches(repo, regex)) {
+            if (!branch.name().startsWith(RESERVED_BRANCH_PREFIX)) {
+                branches.put(branch.name(), branch.commitSha());
             }
         }
         return branches;
+    }
+
+    private static String literal(String text) {
+        return text.replaceAll("[\\\\.+*?()|\\[\\]{}^$]", "\\\\$0");
     }
 
     @Override

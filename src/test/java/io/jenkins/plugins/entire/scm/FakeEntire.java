@@ -18,10 +18,13 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import net.sf.json.JSONArray;
 import net.sf.json.JSONObject;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.TreeWalk;
@@ -47,6 +50,7 @@ final class FakeEntire implements AutoCloseable {
         server.createContext(INSTALLATION + "repositories", this::repositories);
         server.createContext(INSTALLATION + "access-tokens", this::mint);
         server.createContext("/api/v1/repos/", this::repositoryApi);
+        server.createContext("/api/v1/git/repos/", this::repositoryApi);
         server.start();
     }
 
@@ -119,15 +123,18 @@ final class FakeEntire implements AutoCloseable {
             send(exchange, 401, "{\"code\": \"unauthorized\"}");
             return;
         }
-        String[] parts = exchange.getRequestURI().getPath().split("/");
-        Entry entry = parts.length == 6 ? repositories.get(parts[4]) : null;
+        String[] parts = exchange.getRequestURI()
+                .getPath()
+                .substring(exchange.getHttpContext().getPath().length())
+                .split("/");
+        Entry entry = parts.length == 2 ? repositories.get(parts[0]) : null;
         if (entry == null) {
             send(exchange, 404, "{\"code\": \"not_found\"}");
             return;
         }
         Map<String, String> query = query(exchange.getRequestURI().getRawQuery());
-        switch (parts[5]) {
-            case "changes" ->
+        switch (exchange.getHttpContext().getPath() + "*/" + parts[1]) {
+            case "/api/v1/repos/*/changes" ->
                 send(
                         exchange,
                         200,
@@ -135,9 +142,30 @@ final class FakeEntire implements AutoCloseable {
                                 .element("items", entry.changes())
                                 .element("total_count", entry.changes().size())
                                 .toString());
-            case "tree" -> tree(exchange, entry.repository(), query.get("ref"), query.getOrDefault("path", ""));
+            case "/api/v1/repos/*/tree" ->
+                tree(exchange, entry.repository(), query.get("ref"), query.getOrDefault("path", ""));
+            case "/api/v1/git/repos/*/branches" -> branches(exchange, entry.repository(), query.get("regex"));
             default -> send(exchange, 404, "{\"code\": \"not_found\"}");
         }
+    }
+
+    private static void branches(HttpExchange exchange, SampleRepository sample, String regex) throws IOException {
+        Pattern pattern = regex == null ? null : Pattern.compile(regex);
+        JSONArray branches = new JSONArray();
+        try (Repository repository = sample.open()) {
+            for (Ref ref : repository.getRefDatabase().getRefsByPrefix(Constants.R_HEADS)) {
+                String name = ref.getName().substring(Constants.R_HEADS.length());
+                if (pattern == null || pattern.matcher(name).find()) {
+                    branches.add(new JSONObject()
+                            .element("name", name)
+                            .element("commitSHA", ref.getObjectId().name()));
+                }
+            }
+        } catch (Exception e) {
+            send(exchange, 500, "{\"detail\": \"" + e + "\"}");
+            return;
+        }
+        send(exchange, 200, new JSONObject().element("branches", branches).toString());
     }
 
     private static void tree(HttpExchange exchange, SampleRepository sample, String ref, String path)

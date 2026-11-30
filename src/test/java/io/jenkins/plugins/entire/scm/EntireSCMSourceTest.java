@@ -175,6 +175,11 @@ class EntireSCMSourceTest {
                 hash(source.fetch(new TrailChangeSCMHead(3, "feature", "main", null, null), TaskListener.NULL)),
                 is(repository.sha("feature")));
         assertThat(source.fetch(new GitBranchSCMHead("missing"), TaskListener.NULL), nullValue());
+
+        String release = repository.write("release/1.0", "release.txt", "1.0");
+        repository.write("release/1x0", "release.txt", "1x0");
+        repository.write("release/1.0.1", "release.txt", "1.0.1");
+        assertThat(hash(source.fetch(new GitBranchSCMHead("release/1.0"), TaskListener.NULL)), is(release));
     }
 
     @Test
