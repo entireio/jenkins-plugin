@@ -1,0 +1,47 @@
+I've started building out plugin templates, which I think will be a better way to add entire support to jenkins.  Take a look at the doc: https://claude.ai/artifact/DK2LNdY9wpLHThia1D2mDk?REDACTED#7ec733c5-0da6.mgza4p041dt.888
+
+Do you have enough information to re-build the plugin against a templated plugin?
+
+---
+
+I've started building out plugin templates, which I think will be a better way to add entire support to jenkins.  Take a look at the doc: https://claude.ai/artifact/DK2LNdY9wpLHThia1D2mDk?REDACTED#7ec733c5-0da6.mgza4p041dt.888
+
+Do you have enough information to re-build the jenkins plugin code against a templated entire plugin?
+
+---
+
+We're building out the "Pat and jenkins model"
+
+---
+
+Take a look at the local entiredb repo
+
+---
+
+What path do github webhooks land on?
+
+---
+
+Trusted cores are *.auth.entire.io, also listed via https://auth.entire.io/api/info under jurisdiction_auth_hosts
+
+---
+
+Connect link would be entire.com rather than entire.io, but yes it will be global
+
+---
+
+yes, go ahead
+
+---
+
+<task-notification>
+<task-id>b89we0p5v</task-id>
+<tool-use-id>toolu_01Pgmc3jr7pngdxc8eZGc7sk</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-patleamon-src-entirehq-jenkins-plugin/a6ecfcdc-62fa-4512-bfe0-62e6f88958dd/tasks/b89we0p5v.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the full build with tests and static checks" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+commit it on main
