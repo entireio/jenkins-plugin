@@ -1,7 +1,6 @@
 package io.jenkins.plugins.entire.webhook;
 
-import java.net.URI;
-import java.net.URISyntaxException;
+import io.jenkins.plugins.entire.api.IssuerKeys;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -16,7 +15,6 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.logging.Level;
-import java.util.regex.Pattern;
 import net.sf.json.JSONArray;
 import net.sf.json.JSONException;
 import net.sf.json.JSONObject;
@@ -26,7 +24,6 @@ import net.sf.json.JSONObject;
  * https://docs.entire.com/guides/api/plugins/webhooks#verify-a-delivery describes.
  */
 final class DeliveryVerifier {
-    private static final Pattern LABEL = Pattern.compile("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?");
     private static final Duration LEEWAY = Duration.ofMinutes(1);
     private static final Duration MAX_LIFETIME = Duration.ofMinutes(5);
     private static final int REPLAY_CAPACITY = 100_000;
@@ -61,11 +58,11 @@ final class DeliveryVerifier {
         }
     }
 
-    private final DeliveryKeys keys;
+    private final IssuerKeys keys;
     private final Clock clock;
     private final ExpiringSet seenTokens;
 
-    DeliveryVerifier(DeliveryKeys keys, Clock clock) {
+    DeliveryVerifier(IssuerKeys keys, Clock clock) {
         this.keys = keys;
         this.clock = clock;
         this.seenTokens = new ExpiringSet(REPLAY_CAPACITY, false, clock);
@@ -101,7 +98,7 @@ final class DeliveryVerifier {
         PublicKey key;
         try {
             key = keys.key(issuer, kid);
-        } catch (DeliveryKeys.UnavailableException e) {
+        } catch (IssuerKeys.UnavailableException e) {
             throw new RejectedException(503, Level.WARNING, e.getMessage() + ": " + e.getCause());
         }
         if (key == null) {
@@ -158,24 +155,6 @@ final class DeliveryVerifier {
             case ADDED -> {}
         }
         return Set.copyOf(audiences);
-    }
-
-    /** Whether {@code issuer} is exactly {@code https://<one DNS label>.<domain>}. */
-    static boolean isIssuerUnder(String domain, String issuer) {
-        URI uri;
-        try {
-            uri = new URI(issuer);
-        } catch (URISyntaxException e) {
-            return false;
-        }
-        String host = uri.getHost();
-        if (host == null || !issuer.equals("https://" + host)) {
-            return false;
-        }
-        String suffix = "." + domain;
-        return host.endsWith(suffix)
-                && LABEL.matcher(host.substring(0, host.length() - suffix.length()))
-                        .matches();
     }
 
     private static boolean verifySignature(PublicKey key, String signingInput, byte[] signature) {

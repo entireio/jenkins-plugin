@@ -13,6 +13,7 @@ import java.security.SecureRandom;
 import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
+import java.util.Arrays;
 import java.util.Base64;
 
 public final class Ed25519KeyPair implements Serializable {
@@ -74,6 +75,11 @@ public final class Ed25519KeyPair implements Serializable {
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    byte[] rawPublicKey() {
+        byte[] spki = der(PUBLIC_LABEL, publicKey);
+        return Arrays.copyOfRange(spki, spki.length - 32, spki.length);
     }
 
     private static boolean isPair(PrivateKey privateKey, PublicKey publicKey) {

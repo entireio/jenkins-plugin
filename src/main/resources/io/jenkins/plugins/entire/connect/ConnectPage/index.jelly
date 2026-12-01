@@ -1,0 +1,72 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:l="/lib/layout">
+  <l:layout title="${%Connect to Entire}" type="one-column">
+    <l:main-panel>
+      <l:app-bar title="${%Connect to Entire}"/>
+      <p>
+        ${%Credential} <code>${it.credentials.id}</code> ${%in} ${it.location}
+      </p>
+      <j:if test="${it.connected}">
+        <p id="entire-connection">
+          ${%Connected as plugin} <code>${it.credentials.pluginSlug}</code>,
+          ${%installation} <code>${it.credentials.installationId}</code>,
+          ${%through} <code>${it.credentials.coreUrl}</code>.
+          ${%Connecting again replaces these.}
+        </p>
+      </j:if>
+      <j:choose>
+        <j:when test="${it.baseUrl.problem != null}">
+          <div class="jenkins-alert jenkins-alert-warning" id="entire-base-url-problem">${it.baseUrl.problem}</div>
+        </j:when>
+        <j:otherwise>
+          <form method="post" action="${rootURL}/entire-connect/start" name="entire-connect"
+                target="${it.baseUrl.redirect ? '_self' : '_blank'}">
+            <input type="hidden" name="${h.getCrumbRequestField()}" value="${h.getCrumb(request2)}"/>
+            <input type="hidden" name="context" value="${it.context}"/>
+            <input type="hidden" name="credential" value="${it.credentials.id}"/>
+            <p>
+              ${%Entire shows the plugin's permissions and this Jenkins URL, and asks you to pick a project:}
+              <code>${it.baseUrl.url}</code>
+            </p>
+            <j:choose>
+              <j:when test="${it.baseUrl.https}">
+                <p class="jenkins-checkbox">
+                  <input type="checkbox" id="entire-webhooks" name="webhooks" value="true" checked="checked"/>
+                  <label for="entire-webhooks">${%Entire can reach this Jenkins}</label>
+                </p>
+                <p class="jenkins-form-description">
+                  ${%Untick this if Entire cannot reach this URL from the internet. Jenkins then finds changes by scanning instead of through webhooks.}
+                </p>
+              </j:when>
+              <j:otherwise>
+                <p class="jenkins-form-description">
+                  ${%Entire sends webhooks only to https URLs, so Jenkins finds changes by scanning.}
+                </p>
+              </j:otherwise>
+            </j:choose>
+            <j:if test="${!it.baseUrl.redirect}">
+              <p class="jenkins-form-description">
+                ${%Entire opens in a new tab and shows a connection code. Paste it below.}
+              </p>
+            </j:if>
+            <button type="submit" class="jenkins-button jenkins-button--primary">${%Connect to Entire}</button>
+          </form>
+
+          <h2>${%Paste a connection code}</h2>
+          <form method="post" action="${rootURL}/entire-connect/paste" name="entire-paste">
+            <input type="hidden" name="${h.getCrumbRequestField()}" value="${h.getCrumb(request2)}"/>
+            <input type="hidden" name="context" value="${it.context}"/>
+            <input type="hidden" name="credential" value="${it.credentials.id}"/>
+            <p class="jenkins-form-description">
+              ${%When Entire shows a connection code instead of returning you here, paste it within 5 minutes.}
+            </p>
+            <p>
+              <textarea name="receipt" class="jenkins-input" rows="4"/>
+            </p>
+            <button type="submit" class="jenkins-button">${%Connect}</button>
+          </form>
+        </j:otherwise>
+      </j:choose>
+    </l:main-panel>
+  </l:layout>
+</j:jelly>

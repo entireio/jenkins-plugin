@@ -4,9 +4,24 @@ Lets Jenkins build repositories hosted on Entire using [its plugin integration p
 
 ## Setup
 
-Each Jenkins instance acts as its own private Entire plugin, identified by an Ed25519 key that Jenkins generates.
+Each Jenkins instance acts as its own private Entire plugin, identified by an Ed25519 key that Jenkins generates. **Connect to Entire** creates that plugin from Entire's Jenkins plugin template. You can also register it by hand.
 
-1. In Jenkins, add a credential of kind **Entire plugin key**, with Global scope or in the folder that holds your jobs, so that jobs can use it. The dialog generates a key pair and shows the public key with a copy button. The private key never leaves Jenkins. You can save the credential now and fill in the rest later; **Update credential** shows the public key again.
+### Connect to Entire
+
+1. Set the **Jenkins URL** under **Manage Jenkins » System**. Entire derives this Jenkins's webhook and return URLs from it, including any path prefix.
+2. Add a credential of kind **Entire plugin key**, with Global scope or in the folder that holds your jobs, so that jobs can use it, and save it. The private key never leaves Jenkins.
+3. Open the credential, choose **Update credential**, then **Connect to Entire**. Untick **Entire can reach this Jenkins** if Entire cannot reach the Jenkins URL from the internet. Jenkins then finds changes by scanning instead of through webhooks.
+4. In Entire, pick the project and repositories, and consent. Entire returns you to Jenkins, which fills in the plugin slug, installation ID and Core URL.
+
+On plain HTTP, other than to `localhost`, Entire cannot return you to Jenkins. It opens in a new tab and shows a connection code instead: paste it on the connect page within 5 minutes.
+
+Finish within 10 minutes of choosing **Connect to Entire**, in the same browser session. Connecting needs the Credentials **View** and **Update** permissions where the credential is stored. Connecting the same credential to the same project again reuses its Entire plugin. To connect to another project, add a new credential.
+
+Jenkins accepts connection codes signed by `https://<jurisdiction>.auth.entire.io`. To trust a different domain, start Jenkins with `-Dio.jenkins.plugins.entire.connect.EntireConnectAction.trustedCoreDomain=<domain>`. `webAppUrl` (default `https://entire.com`) and `template` (default `jenkins`) on the same class point Connect at another Entire or template.
+
+### Register by hand
+
+1. Add a credential of kind **Entire plugin key**, as above. The dialog generates a key pair and shows the public key with a copy button. You can save the credential now and fill in the rest later; **Update credential** shows the public key again.
 2. [Register the plugin](https://docs.entire.com/guides/api/plugins/register) with Entire.
 3. Install the plugin in your Entire project, then update the credential with:
    - **Plugin slug**: the slug you registered.
@@ -24,7 +39,7 @@ Open and draft trail changes become `CHANGE-<n>` jobs, with `CHANGE_BRANCH` and 
 
 ### Webhook
 
-Set your plugin's webhook URL in Entire to `https://<your Jenkins>/entire-webhook/`, including the trailing slash. Entire must be able to reach it over HTTPS. Pushes and trail change events then trigger builds without waiting for a scan.
+Connect sets the webhook URL for you. For a plugin registered by hand, set its webhook URL in Entire to `https://<your Jenkins>/entire-webhook/`, including the trailing slash. Entire must be able to reach it over HTTPS. Pushes and trail change events then trigger builds without waiting for a scan.
 
 Jenkins accepts deliveries signed by `https://<region>.entire-ci-webhooks.entire.io`. To trust a different domain, start Jenkins with `-Dio.jenkins.plugins.entire.webhook.EntireWebhookAction.trustedDomain=<domain>`.
 
@@ -38,6 +53,19 @@ Builds of Entire jobs report to the commit they built as Entire check runs: a "J
 | --- | --- |
 | `contents:read` | Checking out code, listing branches and trail changes, and finding Jenkinsfiles. Entire also requires it before it sends `ref` and trail change events. |
 | `checks:write` | Reporting builds as check runs. |
+
+### The Jenkins plugin template
+
+Entire registers the template that Connect uses, once, and marks it templateable:
+
+| Field | Value |
+| --- | --- |
+| Slug | `jenkins` |
+| Webhook URL | `https://template.example/entire-webhook/` |
+| Post-install URL | `https://template.example/entire-connect/callback` |
+| Permissions | As in the table above |
+
+Each connected Jenkins gets these paths under its own Jenkins URL.
 
 ## Development
 
@@ -60,6 +88,12 @@ Pilot: one private plugin per Jenkins instance, with events pushed to a public e
 - [x] Report builds and stages as check runs through a checks-api `ChecksPublisher`
 - [x] Setup docs for discovery, webhooks and checks, and their permissions
 - [x] Try the pilot against a real Entire installation
+
+Templates: connect each Jenkins from Entire's Jenkins plugin template.
+
+- [x] Connect button: a connect link signed by the credential's key, and an install receipt by redirect or paste
+- [ ] Try Connect against a real Entire, once core's template support and the consent page ship
+- [ ] Rotate a connected credential's key without creating a new instance
 
 Later:
 

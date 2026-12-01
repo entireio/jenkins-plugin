@@ -1,4 +1,4 @@
-package io.jenkins.plugins.entire.webhook;
+package io.jenkins.plugins.entire.api;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,9 +26,9 @@ import net.sf.json.JSONArray;
 import net.sf.json.JSONException;
 import net.sf.json.JSONObject;
 
-/** Caches the delivery signing keys each trusted issuer publishes at {@code /.well-known/jwks.json}. */
-final class DeliveryKeys {
-    private static final Logger LOGGER = Logger.getLogger(DeliveryKeys.class.getName());
+/** Caches the signing keys each trusted Entire issuer publishes at {@code /.well-known/jwks.json}. */
+public final class IssuerKeys {
+    private static final Logger LOGGER = Logger.getLogger(IssuerKeys.class.getName());
     private static final Duration TTL = Duration.ofHours(1);
     private static final Duration REFETCH_INTERVAL = Duration.ofSeconds(30);
     private static final Duration RETRY_AFTER_FAILURE = Duration.ofSeconds(10);
@@ -38,7 +38,7 @@ final class DeliveryKeys {
         0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00
     };
 
-    static final class UnavailableException extends Exception {
+    public static final class UnavailableException extends Exception {
         private static final long serialVersionUID = 1L;
 
         UnavailableException(String message, Throwable cause) {
@@ -50,7 +50,7 @@ final class DeliveryKeys {
     private final Clock clock;
     private final ConcurrentMap<String, KeySet> byIssuer = new ConcurrentHashMap<>();
 
-    DeliveryKeys(Supplier<HttpClient> http, Clock clock) {
+    public IssuerKeys(Supplier<HttpClient> http, Clock clock) {
         this.http = http;
         this.clock = clock;
     }
@@ -60,7 +60,7 @@ final class DeliveryKeys {
      * @return the key, or {@code null} when the issuer publishes no key with that ID
      * @throws UnavailableException when the keys could not be fetched and no cached key matches
      */
-    PublicKey key(String issuer, String kid) throws UnavailableException, InterruptedException {
+    public PublicKey key(String issuer, String kid) throws UnavailableException, InterruptedException {
         return byIssuer.computeIfAbsent(issuer, KeySet::new).key(kid);
     }
 
@@ -100,11 +100,11 @@ final class DeliveryKeys {
             if (cached != null) {
                 LOGGER.log(
                         Level.WARNING,
-                        "Could not refresh Entire delivery keys from {0}, so using a cached key: {1}",
+                        "Could not refresh Entire signing keys from {0}, so using a cached key: {1}",
                         new Object[] {url, failure});
                 return cached;
             }
-            throw new UnavailableException("Could not fetch Entire delivery keys from " + url, failure);
+            throw new UnavailableException("Could not fetch Entire signing keys from " + url, failure);
         }
 
         private Map<String, PublicKey> fetch() throws IOException, InterruptedException {

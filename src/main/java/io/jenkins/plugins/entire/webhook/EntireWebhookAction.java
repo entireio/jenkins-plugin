@@ -9,6 +9,8 @@ import hudson.model.UnprotectedRootAction;
 import hudson.security.ACL;
 import hudson.security.ACLContext;
 import io.jenkins.plugins.entire.EntirePluginCredentials;
+import io.jenkins.plugins.entire.api.IssuerKeys;
+import io.jenkins.plugins.entire.api.TrustedIssuers;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
@@ -16,7 +18,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -24,7 +25,6 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import jenkins.model.Jenkins;
-import jenkins.util.SystemProperties;
 import net.sf.json.JSONException;
 import net.sf.json.JSONObject;
 import org.kohsuke.stapler.StaplerRequest2;
@@ -47,7 +47,7 @@ public class EntireWebhookAction implements UnprotectedRootAction {
 
     private final Clock clock = Clock.systemUTC();
     private final DeliveryVerifier verifier =
-            new DeliveryVerifier(new DeliveryKeys(ProxyConfiguration::newHttpClient, clock), clock);
+            new DeliveryVerifier(new IssuerKeys(ProxyConfiguration::newHttpClient, clock), clock);
     private final ExpiringSet handledDeliveries = new ExpiringSet(DELIVERY_CAPACITY, true, clock);
     volatile Predicate<String> trustedIssuer = EntireWebhookAction::isTrustedIssuer;
 
@@ -152,11 +152,7 @@ public class EntireWebhookAction implements UnprotectedRootAction {
     }
 
     static boolean isTrustedIssuer(String issuer) {
-        String domain = SystemProperties.getString(TRUSTED_DOMAIN_PROPERTY, DEFAULT_TRUSTED_DOMAIN)
-                .trim()
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("^\\.+|\\.+$", "");
-        return !domain.isEmpty() && DeliveryVerifier.isIssuerUnder(domain, issuer);
+        return TrustedIssuers.trusts(TRUSTED_DOMAIN_PROPERTY, DEFAULT_TRUSTED_DOMAIN, issuer);
     }
 
     private static Set<Installation> configuredInstallations() {
