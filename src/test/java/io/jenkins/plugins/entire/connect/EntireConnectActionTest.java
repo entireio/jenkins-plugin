@@ -4,6 +4,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
@@ -84,7 +85,7 @@ class EntireConnectActionTest {
     }
 
     @Test
-    void connectSendsTheAdministratorToEntireWithALinkSignedByTheCredential() throws Exception {
+    void connectSendsTheAdministratorToEntireWithALinkSignedByANewKey() throws Exception {
         try (JenkinsRule.WebClient wc = webClient()) {
             HtmlPage page = wc.goTo(PAGE);
             assertThat(page.getFormByName("entire-connect").getAttribute("target"), is("_self"));
@@ -97,14 +98,18 @@ class EntireConnectActionTest {
             assertThat(claims.getString("template"), is("jenkins"));
             assertThat(claims.getString("base_url"), is("https://jenkins.example.com/ci"));
             assertThat(claims.getBoolean("webhooks"), is(true));
-            assertThat(json(link[0]).getJSONObject("jwk").getString("x"), is(rawKey(pair)));
+            assertThat(json(link[0]).getJSONObject("jwk").getString("x"), not(rawKey(pair)));
         }
+        assertThat(systemCredentials().getPublicKey(), is(pair.getPublicKey()));
     }
 
     @Test
-    void theCallbackStoresTheInstallationFromTheReceiptOnce() throws Exception {
+    void theCallbackStoresTheInstallationAndTheNewKeyFromTheReceiptOnce() throws Exception {
+        String key;
         try (JenkinsRule.WebClient wc = webClient()) {
-            String state = state(start(wc, wc.goTo(PAGE), false));
+            String location = start(wc, wc.goTo(PAGE), false);
+            String state = state(location);
+            key = key(location);
 
             HtmlPage connected = wc.goTo(callback(receipt(state), state));
             assertThat(connected.getElementById("entire-connection").getTextContent(), containsString(SLUG));
@@ -115,7 +120,7 @@ class EntireConnectActionTest {
         assertThat(saved.getPluginSlug(), is(SLUG));
         assertThat(saved.getInstallationId(), is(INSTALLATION));
         assertThat(saved.getCoreUrl(), is(ReceiptVerifierTest.CORE));
-        assertThat(saved.getPublicKey(), is(pair.getPublicKey()));
+        assertThat(rawKey(saved.getPublicKey()), is(key));
         assertThat(saved.getDescription(), is("Entire"));
     }
 
@@ -152,20 +157,22 @@ class EntireConnectActionTest {
                     containsString("cancelled"));
         }
         assertThat(systemCredentials().getPluginSlug(), nullValue());
+        assertThat(systemCredentials().getPublicKey(), is(pair.getPublicKey()));
     }
 
     @Test
-    void theCallbackRefusesAReceiptWhenTheCredentialsKeyChanged() throws Exception {
+    void eachConnectionHasItsOwnKey() throws Exception {
         try (JenkinsRule.WebClient wc = webClient()) {
-            String state = state(start(wc, wc.goTo(PAGE), true));
-            List<com.cloudbees.plugins.credentials.Credentials> stored =
-                    SystemCredentialsProvider.getInstance().getCredentials();
-            stored.clear();
-            stored.add(credentials("entire", Ed25519KeyPair.generate()));
+            String first = start(wc, wc.goTo(PAGE), true);
+            String second = start(wc, wc.goTo(PAGE), true);
+            assertThat(key(second), not(key(first)));
 
-            assertThat(failure(wc, callback(receipt(state), state)), containsString("key changed"));
+            wc.goTo(callback(receipt(state(second)), state(second)));
+            assertThat(rawKey(systemCredentials().getPublicKey()), is(key(second)));
+
+            wc.goTo(callback(receipt(state(first)), state(first)));
+            assertThat(rawKey(systemCredentials().getPublicKey()), is(key(first)));
         }
-        assertThat(systemCredentials().getPluginSlug(), nullValue());
     }
 
     @Test
@@ -291,6 +298,10 @@ class EntireConnectActionTest {
         return URLDecoder.decode(query.substring("connect_token=".length()), StandardCharsets.UTF_8);
     }
 
+    private static String key(String location) {
+        return json(link(location).split("\\.")[0]).getJSONObject("jwk").getString("x");
+    }
+
     private static String state(String location) {
         return json(link(location).split("\\.")[1]).getString("state");
     }
@@ -307,8 +318,12 @@ class EntireConnectActionTest {
     }
 
     private static String rawKey(Ed25519KeyPair pair) {
+        return rawKey(pair.getPublicKey());
+    }
+
+    private static String rawKey(String publicKeyPem) {
         byte[] spki = Base64.getDecoder()
-                .decode(pair.getPublicKey()
+                .decode(publicKeyPem
                         .replace("-----BEGIN PUBLIC KEY-----", "")
                         .replace("-----END PUBLIC KEY-----", "")
                         .replaceAll("\\s", ""));

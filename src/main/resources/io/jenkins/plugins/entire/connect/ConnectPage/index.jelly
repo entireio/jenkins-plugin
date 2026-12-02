@@ -11,7 +11,7 @@
           ${%Connected as plugin} <code>${it.credentials.pluginSlug}</code>,
           ${%installation} <code>${it.credentials.installationId}</code>,
           ${%through} <code>${it.credentials.coreUrl}</code>.
-          ${%Connecting again replaces these.}
+          ${%Connecting again creates a new plugin in Entire, with a new key, and replaces these.}
         </p>
       </j:if>
       <j:choose>

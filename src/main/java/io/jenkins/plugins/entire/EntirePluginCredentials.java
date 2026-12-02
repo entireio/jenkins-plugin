@@ -13,7 +13,6 @@ import io.jenkins.plugins.entire.connect.EntireConnectAction;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Clock;
-import java.time.Instant;
 import org.jenkinsci.Symbol;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
@@ -74,12 +73,9 @@ public class EntirePluginCredentials extends BaseStandardCredentials {
         client = null;
     }
 
-    public String connectLink(String template, String baseUrl, boolean webhooks, String state) {
-        return ConnectLink.sign(keyPair, template, baseUrl, webhooks, state, Instant.now());
-    }
-
-    /** A copy of this credential, with the same key, that acts as the given installation. */
-    public EntirePluginCredentials connectedTo(String coreUrl, String pluginSlug, String installationId) {
+    /** A copy of this credential that acts as the given installation with the given key. */
+    public EntirePluginCredentials connectedTo(
+            Ed25519KeyPair keyPair, String coreUrl, String pluginSlug, String installationId) {
         EntirePluginCredentials connected = new EntirePluginCredentials(
                 getScope(), getId(), getDescription(), keyPair.getPrivateKey(), keyPair.getPublicKey());
         connected.setCoreUrl(coreUrl);

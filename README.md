@@ -15,7 +15,7 @@ Each Jenkins instance acts as its own private Entire plugin, identified by an Ed
 
 On plain HTTP, other than to `localhost`, Entire cannot return you to Jenkins. It opens in a new tab and shows a connection code instead: paste it on the connect page within 5 minutes.
 
-Finish within 10 minutes of choosing **Connect to Entire**, in the same browser session. Connecting needs the Credentials **View** and **Update** permissions where the credential is stored. Connecting the same credential to the same project again reuses its Entire plugin. To connect to another project, add a new credential.
+Finish within 10 minutes of choosing **Connect to Entire**, in the same browser session. Connecting needs the Credentials **View** and **Update** permissions where the credential is stored. Each connection creates a new Entire plugin and gives the credential a new key. The credential keeps its ID, so jobs keep using it. Connecting again leaves the earlier plugin in Entire: remove it there.
 
 Jenkins accepts connection codes signed by `https://<jurisdiction>.auth.entire.io`. To trust a different domain, start Jenkins with `-Dio.jenkins.plugins.entire.connect.EntireConnectAction.trustedCoreDomain=<domain>`. `webAppUrl` (default `https://entire.com`) and `template` (default `jenkins`) on the same class point Connect at another Entire or template.
 
@@ -91,7 +91,7 @@ Pilot: one private plugin per Jenkins instance, with events pushed to a public e
 
 Templates: connect each Jenkins from Entire's Jenkins plugin template.
 
-- [x] Connect button: a connect link signed by the credential's key, and an install receipt by redirect or paste
+- [x] Connect button: a connect link signed by a new key, and an install receipt by redirect or paste
 - [ ] Try Connect against a real Entire, once core's template support and the consent page ship
 - [ ] Rotate a connected credential's key without creating a new instance
 

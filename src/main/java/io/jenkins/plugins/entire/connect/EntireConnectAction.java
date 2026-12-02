@@ -12,6 +12,8 @@ import hudson.model.ItemGroup;
 import hudson.model.ModelObject;
 import hudson.model.RootAction;
 import hudson.security.AccessControlled;
+import io.jenkins.plugins.entire.ConnectLink;
+import io.jenkins.plugins.entire.Ed25519KeyPair;
 import io.jenkins.plugins.entire.EntirePluginCredentials;
 import io.jenkins.plugins.entire.api.IssuerKeys;
 import io.jenkins.plugins.entire.api.Jws;
@@ -40,8 +42,8 @@ import org.kohsuke.stapler.interceptor.RequirePOST;
 
 /**
  * Connects an Entire plugin key credential to Entire from the Jenkins plugin template: Jenkins sends the
- * administrator to Entire with a link signed by the credential's key, and Entire returns an install receipt
- * that names the instance plugin and its installation.
+ * administrator to Entire with a link signed by a new key, and Entire returns an install receipt that names the
+ * new instance plugin and its installation. The credential then takes the new key.
  */
 @Extension
 public class EntireConnectAction implements RootAction {
@@ -56,14 +58,21 @@ public class EntireConnectAction implements RootAction {
     // A connect link lasts 10 minutes and its receipt 5 more.
     private static final Duration PENDING_LIFETIME = Duration.ofMinutes(20);
     private static final int MAX_PENDING = 20;
+    private static final int MAX_PENDING_KEYS = 1000;
     private static final String PENDING_ATTRIBUTE = EntireConnectAction.class.getName() + ".pending";
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final Clock clock = Clock.systemUTC();
+    // Not in the session, which a servlet container may write to disk.
+    private final Map<String, PendingKey> pendingKeys = new ConcurrentHashMap<>();
     volatile Predicate<String> trustedCore = EntireConnectAction::isTrustedCore;
     volatile ReceiptVerifier.Keys keys = new IssuerKeys(ProxyConfiguration::newHttpClient, clock)::key;
 
-    record Pending(String context, String credentialId, String publicKey, Instant expiresAt) implements Serializable {}
+    record Pending(String context, String credentialId, Instant expiresAt) implements Serializable {}
+
+    private record PendingKey(Ed25519KeyPair keyPair, Instant expiresAt) {}
+
+    private record Started(Pending pending, Ed25519KeyPair keyPair) {}
 
     record Target(
             String context,
@@ -127,17 +136,18 @@ public class EntireConnectAction implements RootAction {
             throw new Failure("Too many connections are in progress in this session. Finish one, or wait "
                     + PENDING_LIFETIME.toMinutes() + " minutes.");
         }
+        if (pendingKeys.size() >= MAX_PENDING_KEYS) {
+            throw new Failure(
+                    "Too many connections are in progress. Wait " + PENDING_LIFETIME.toMinutes() + " minutes.");
+        }
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         String state = Jws.base64Url(bytes);
-        pending.put(
-                state,
-                new Pending(
-                        target.context(),
-                        target.credentials().getId(),
-                        target.credentials().getPublicKey(),
-                        clock.instant().plus(PENDING_LIFETIME)));
-        String link = target.credentials().connectLink(template(), base.getUrl(), webhooks && base.isHttps(), state);
+        Instant now = clock.instant();
+        Ed25519KeyPair keyPair = Ed25519KeyPair.generate();
+        pendingKeys.put(state, new PendingKey(keyPair, now.plus(PENDING_LIFETIME)));
+        pending.put(state, new Pending(target.context(), target.credentials().getId(), now.plus(PENDING_LIFETIME)));
+        String link = ConnectLink.sign(keyPair, template(), base.getUrl(), webhooks && base.isHttps(), state, now);
         return HttpResponses.redirectTo(
                 webApp() + "/plugin-templates/" + encode(template()) + "/connect?connect_token=" + encode(link));
     }
@@ -148,8 +158,8 @@ public class EntireConnectAction implements RootAction {
             @QueryParameter String receipt,
             @QueryParameter String error)
             throws IOException, InterruptedException {
-        Pending pending = state == null ? null : take(req, state);
-        if (pending == null) {
+        Started started = state == null ? null : take(req, state);
+        if (started == null) {
             throw new Failure("This connection did not start in this browser session, or it started more than "
                     + PENDING_LIFETIME.toMinutes() + " minutes ago. Start again from the credential.");
         }
@@ -164,7 +174,7 @@ public class EntireConnectAction implements RootAction {
         if (!verified.state().equals(state)) {
             throw new Failure("The connection code belongs to a different connection.");
         }
-        return complete(pending, verified);
+        return complete(started, verified);
     }
 
     @RequirePOST
@@ -176,16 +186,16 @@ public class EntireConnectAction implements RootAction {
             throws IOException, InterruptedException {
         Target target = target(context, credential);
         ReceiptVerifier.Receipt verified = verify(receipt);
-        Pending pending = take(req, verified.state());
-        if (pending == null) {
+        Started started = take(req, verified.state());
+        if (started == null) {
             throw new Failure("The connection code did not start in this browser session, or it is more than "
                     + PENDING_LIFETIME.toMinutes() + " minutes old. Start again.");
         }
-        if (!pending.context().equals(target.context())
-                || !pending.credentialId().equals(target.credentials().getId())) {
+        if (!started.pending().context().equals(target.context())
+                || !started.pending().credentialId().equals(target.credentials().getId())) {
             throw new Failure("The connection code belongs to a different credential.");
         }
-        return complete(pending, verified);
+        return complete(started, verified);
     }
 
     private ReceiptVerifier.Receipt verify(String receipt) throws InterruptedException {
@@ -196,14 +206,12 @@ public class EntireConnectAction implements RootAction {
         }
     }
 
-    private HttpResponse complete(Pending pending, ReceiptVerifier.Receipt receipt) throws IOException {
+    private HttpResponse complete(Started started, ReceiptVerifier.Receipt receipt) throws IOException {
+        Pending pending = started.pending();
         Target target = target(pending.context(), pending.credentialId());
         EntirePluginCredentials current = target.credentials();
-        if (!current.getPublicKey().equals(pending.publicKey())) {
-            throw new Failure("The credential's key changed after the connection started. Start again.");
-        }
-        EntirePluginCredentials connected =
-                current.connectedTo(receipt.coreUrl(), receipt.pluginSlug(), receipt.installationId());
+        EntirePluginCredentials connected = current.connectedTo(
+                started.keyPair(), receipt.coreUrl(), receipt.pluginSlug(), receipt.installationId());
         if (!target.store().updateCredentials(target.domain(), current, connected)) {
             throw new Failure("The credential changed while connecting. Start again.");
         }
@@ -279,15 +287,21 @@ public class EntireConnectAction implements RootAction {
         return created;
     }
 
-    private Pending take(StaplerRequest2 req, String state) {
+    private Started take(StaplerRequest2 req, String state) {
         Map<String, Pending> pending = pending(req);
         prune(pending);
-        return pending.remove(state);
+        Pending started = pending.remove(state);
+        if (started == null) {
+            return null;
+        }
+        PendingKey key = pendingKeys.remove(state);
+        return key == null ? null : new Started(started, key.keyPair());
     }
 
     private void prune(Map<String, Pending> pending) {
         Instant now = clock.instant();
         pending.values().removeIf(p -> !now.isBefore(p.expiresAt()));
+        pendingKeys.values().removeIf(k -> !now.isBefore(k.expiresAt()));
     }
 
     private static String encode(String value) {

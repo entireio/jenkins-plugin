@@ -6,8 +6,8 @@ import java.time.Duration;
 import java.time.Instant;
 import net.sf.json.JSONObject;
 
-/** The JWT that asks Entire to connect this Jenkins from a plugin template, signed by the credential's key. */
-final class ConnectLink {
+/** The JWT that asks Entire to connect this Jenkins from a plugin template, signed by the key it registers. */
+public final class ConnectLink {
     static final String TYPE = "entire-plugin-connect+jwt";
     private static final Duration BACKDATE = Duration.ofSeconds(30);
     // Entire refuses an exp more than 10 minutes after iat.
@@ -16,7 +16,7 @@ final class ConnectLink {
 
     private ConnectLink() {}
 
-    static String sign(
+    public static String sign(
             Ed25519KeyPair keyPair, String template, String baseUrl, boolean webhooks, String state, Instant now) {
         Instant issuedAt = now.minus(BACKDATE);
         JSONObject jwk = new JSONObject()
