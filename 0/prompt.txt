@@ -1,0 +1,33 @@
+Does the plugin support a "reconnect" flow?  e.g. sending the same key through a second time?
+
+---
+
+Was reconnect in the doc?
+
+---
+
+Would it be simpler not to have a reconnect flow and just create another credential?
+
+---
+
+Why do we need a reconnect flow?
+
+---
+
+I'm ok with orphaned instances.  They can be removed.
+
+---
+
+Draft a new tab in the doc: removing reconnect
+
+---
+
+I've updated entiredb and entire.io repos to remove the reconnect flow.  Is there nowhere the pending private key can be stored temporarily on the jenkins side (outside a user session)
+
+---
+
+yes, implement option 1
+
+---
+
+yes, update the doc and commit
