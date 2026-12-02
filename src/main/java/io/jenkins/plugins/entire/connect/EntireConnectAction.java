@@ -139,7 +139,7 @@ public class EntireConnectAction implements RootAction {
                         clock.instant().plus(PENDING_LIFETIME)));
         String link = target.credentials().connectLink(template(), base.getUrl(), webhooks && base.isHttps(), state);
         return HttpResponses.redirectTo(
-                webApp() + "/plugin-templates/" + encode(template()) + "/connect?link=" + encode(link));
+                webApp() + "/plugin-templates/" + encode(template()) + "/connect?connect_token=" + encode(link));
     }
 
     public HttpResponse doCallback(

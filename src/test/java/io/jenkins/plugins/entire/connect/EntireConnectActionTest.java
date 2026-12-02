@@ -91,7 +91,7 @@ class EntireConnectActionTest {
 
             String location = start(wc, page, true);
 
-            assertThat(location, startsWith("https://entire.com/plugin-templates/jenkins/connect?link="));
+            assertThat(location, startsWith("https://entire.com/plugin-templates/jenkins/connect?connect_token="));
             String[] link = link(location).split("\\.");
             JSONObject claims = json(link[1]);
             assertThat(claims.getString("template"), is("jenkins"));
@@ -288,7 +288,7 @@ class EntireConnectActionTest {
 
     private static String link(String location) {
         String query = URI.create(location).getRawQuery();
-        return URLDecoder.decode(query.substring("link=".length()), StandardCharsets.UTF_8);
+        return URLDecoder.decode(query.substring("connect_token=".length()), StandardCharsets.UTF_8);
     }
 
     private static String state(String location) {
