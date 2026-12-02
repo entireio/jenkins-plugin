@@ -1,0 +1,13 @@
+For the entire template connect URL, we renamed the "link" parameter to "connect_token"
+
+---
+
+yes, update the doc too
+
+---
+
+yes, fix the domain too
+
+---
+
+then commit
