@@ -33,7 +33,18 @@ class ReceiptVerifierTest {
     void returnsTheInstallationItNames() throws Exception {
         ReceiptVerifier.Receipt receipt = verify(receipt(c -> {}));
 
-        assertThat(receipt, is(new ReceiptVerifier.Receipt(CORE, SLUG, "ins_01ABC", "state-1")));
+        assertThat(receipt, is(new ReceiptVerifier.Receipt(CORE, SLUG, "ins_01ABC", "state-1", null, null, null)));
+    }
+
+    @Test
+    void returnsTheProjectItNames() throws Exception {
+        String manage = "https://entire.com/gh/acme/-/settings/plugins/" + SLUG + "/installed";
+        ReceiptVerifier.Receipt receipt = verify(receipt(c ->
+                c.element("project_name", "acme").element("forge", "github").element("manage_url", manage)));
+
+        assertThat(receipt.projectName(), is("acme"));
+        assertThat(receipt.forge(), is("github"));
+        assertThat(receipt.manageUrl(), is(manage));
     }
 
     @Test

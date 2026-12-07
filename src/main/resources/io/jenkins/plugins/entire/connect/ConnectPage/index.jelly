@@ -5,23 +5,13 @@
       <l:app-bar title="${%Connect to Entire}"/>
       <j:choose>
         <j:when test="${it.credentials != null}">
-          <p>
-            ${%Credential} <code>${it.credentials.id}</code> ${%in} ${it.location}
+          <p id="entire-connection">
+            ${%Connecting again creates a new plugin in Entire, with a new key, for the credential}
+            <code>${it.credentials.id}</code>.
           </p>
-          <j:if test="${it.credentials.connected}">
-            <p id="entire-connection">
-              ${%Connected as plugin} <code>${it.credentials.pluginSlug}</code>,
-              ${%installation} <code>${it.credentials.installationId}</code>,
-              ${%through} <code>${it.credentials.coreUrl}</code>.
-              ${%Connecting again creates a new plugin in Entire, with a new key, and replaces these.}
-            </p>
-          </j:if>
         </j:when>
         <j:otherwise>
-          <p>
-            ${%Entire creates a plugin for this Jenkins. You pick the project and repositories there, and Jenkins adds an Entire plugin key credential to} ${it.location}
-            ${%when you return.}
-          </p>
+          <p>${%You pick the project and repositories in Entire, then come back here.}</p>
         </j:otherwise>
       </j:choose>
 
@@ -54,61 +44,40 @@
           <form method="post" action="${rootURL}/entire-connect/start" name="entire-connect">
             <input type="hidden" name="${h.getCrumbRequestField()}" value="${h.getCrumb(request2)}"/>
             <input type="hidden" name="context" value="${it.context}"/>
-            <j:choose>
-              <j:when test="${it.credentials != null}">
-                <input type="hidden" name="credential" value="${it.credentials.id}"/>
-                <input type="hidden" name="replace" value="true"/>
-              </j:when>
-              <j:otherwise>
-                <div class="jenkins-form-item">
-                  <label class="jenkins-form-label" for="entire-credential-id">${%Credential ID}</label>
-                  <input type="text" class="jenkins-input" id="entire-credential-id" name="credential"
-                         value="${it.credentialId}"/>
-                  <div class="jenkins-form-description">${%Jobs pick the credential by this ID.}</div>
-                  <j:if test="${it.credentialIdInUse}">
-                    <div class="jenkins-alert jenkins-alert-warning" id="entire-credential-id-in-use">
-                      ${%A credential with this ID already exists here. Choose another ID.}
-                    </div>
-                  </j:if>
-                </div>
-                <div class="jenkins-form-item">
-                  <label class="jenkins-form-label" for="entire-description">${%Description}</label>
-                  <input type="text" class="jenkins-input" id="entire-description" name="description" value="Entire"/>
-                </div>
-              </j:otherwise>
-            </j:choose>
-            <p>
-              ${%Entire sends you back, and sends webhooks, to this Jenkins URL:} <code>${it.baseUrl.url}</code>
-            </p>
+            <j:if test="${it.credentials != null}">
+              <input type="hidden" name="credential" value="${it.credentials.id}"/>
+            </j:if>
             <j:choose>
               <j:when test="${it.baseUrl.https}">
                 <p class="jenkins-checkbox">
                   <input type="checkbox" id="entire-webhooks" name="webhooks" value="true" checked="checked"/>
-                  <label for="entire-webhooks">${%Entire can reach this Jenkins}</label>
+                  <label for="entire-webhooks">${%Entire can send webhooks to} <code>${it.baseUrl.url}</code></label>
                 </p>
                 <p class="jenkins-form-description">
-                  ${%Untick this if Entire cannot reach this URL from the internet. Jenkins then finds changes by scanning instead of through webhooks.}
+                  ${%Untick this if that URL cannot be reached from the internet. Jenkins then scans for changes.}
                 </p>
               </j:when>
               <j:when test="${it.baseUrl.loopback}">
                 <p class="jenkins-form-description" id="entire-loopback">
-                  ${%Only this computer can open this URL. That is fine for trying Entire out: Jenkins finds changes by scanning, because Entire cannot send webhooks here.}
+                  ${%Entire cannot send webhooks to this computer, so Jenkins scans for changes.}
                 </p>
               </j:when>
               <j:otherwise>
                 <p class="jenkins-form-description">
-                  ${%Entire sends webhooks only to https URLs, so Jenkins finds changes by scanning.}
+                  ${%Entire sends webhooks only to https URLs, so Jenkins scans for changes.}
                 </p>
               </j:otherwise>
             </j:choose>
-            <j:choose>
-              <j:when test="${it.connectUrl == null}">
-                <button type="submit" class="jenkins-button jenkins-button--primary">${%Connect to Entire}</button>
-              </j:when>
-              <j:otherwise>
-                <button type="submit" class="jenkins-button">${%Start a new connection}</button>
-              </j:otherwise>
-            </j:choose>
+            <div>
+              <j:choose>
+                <j:when test="${it.connectUrl == null}">
+                  <button type="submit" class="jenkins-button jenkins-button--primary">${%Connect to Entire}</button>
+                </j:when>
+                <j:otherwise>
+                  <button type="submit" class="jenkins-button">${%Start a new connection}</button>
+                </j:otherwise>
+              </j:choose>
+            </div>
           </form>
 
           <j:if test="${it.connectUrl != null}">
@@ -126,26 +95,18 @@
             </div>
           </j:if>
 
-          <j:choose>
-            <j:when test="${it.baseUrl.redirect}">
-              <details id="entire-paste-section">
-                <summary>${%Entire showed you a connection code?}</summary>
-                <st:include page="paste.jelly"/>
-              </details>
-            </j:when>
-            <j:otherwise>
-              <h2>${%Paste a connection code}</h2>
-              <st:include page="paste.jelly"/>
-            </j:otherwise>
-          </j:choose>
+          <j:if test="${!it.baseUrl.redirect}">
+            <h2 class="jenkins-!-margin-top-5">${%Paste a connection code}</h2>
+            <st:include page="paste.jelly"/>
+          </j:if>
 
           <j:if test="${!it.otherCredentials.isEmpty()}">
-            <h2>${%Connect an existing credential again}</h2>
+            <h2 class="jenkins-!-margin-top-5">${%Connect an existing credential again}</h2>
             <ul id="entire-other-credentials">
               <j:forEach var="other" items="${it.otherCredentials}">
                 <li>
                   <a href="${rootURL}/${it.reconnectPath(other)}">${other.id}</a>
-                  <j:if test="${other.connected}"> (${%plugin} <code>${other.pluginSlug}</code>)</j:if>
+                  <j:if test="${!empty(other.description)}">${' — '}${other.description}</j:if>
                 </li>
               </j:forEach>
             </ul>

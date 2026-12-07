@@ -3,54 +3,66 @@
   <l:layout title="${%Connected to Entire}" type="one-column">
     <l:main-panel>
       <l:app-bar title="${%Connected to Entire}"/>
-      <p id="entire-connection">
-        ${%Credential} <code>${it.credentials.id}</code> ${%in} ${it.location} ${%acts as plugin}
-        <code>${it.credentials.pluginSlug}</code>, ${%installation} <code>${it.credentials.installationId}</code>,
-        ${%through} <code>${it.credentials.coreUrl}</code>.
-      </p>
+      <div class="jenkins-alert jenkins-alert-success" id="entire-connection">
+        <j:choose>
+          <j:when test="${it.created}">
+            ${%Jenkins created the credential} <code>${it.credentials.id}</code>.
+          </j:when>
+          <j:otherwise>
+            ${%Jenkins connected the credential} <code>${it.credentials.id}</code> ${%again, with a new key.}
+          </j:otherwise>
+        </j:choose>
+      </div>
       <j:choose>
         <j:when test="${it.repositories == null}">
           <div class="jenkins-alert jenkins-alert-warning" id="entire-repositories-problem">
-            ${%Jenkins could not list the installation's repositories:} ${it.problem}
+            ${%Jenkins could not list its repositories in Entire:} ${it.problem}
           </div>
         </j:when>
         <j:when test="${it.repositories.isEmpty()}">
-          <p id="entire-repositories">${%The installation covers no repositories yet. Add some to it in Entire.}</p>
+          <p id="entire-repositories">${%Entire gives Jenkins no repositories yet. Choose some in Entire.}</p>
         </j:when>
         <j:otherwise>
           <div id="entire-repositories">
-            <p>${%Repositories in the installation} (${it.repositories.size()}):</p>
-            <ul>
-              <j:forEach var="repository" items="${it.shownRepositories}">
-                <li><code>${repository.fullName() != null ? repository.fullName() : repository.id()}</code></li>
-              </j:forEach>
-              <j:if test="${it.repositories.size() > it.shownRepositories.size()}">
-                <li>${%and} ${it.repositories.size() - it.shownRepositories.size()} ${%more}</li>
-              </j:if>
-            </ul>
+            <p>${%Jenkins can build these repositories} (${it.repositories.size()}):</p>
+            <table class="jenkins-table jenkins-table--small">
+              <tbody>
+                <j:forEach var="repository" items="${it.shownRepositories}">
+                  <tr>
+                    <td><code>${repository.fullName() != null ? repository.fullName() : repository.id()}</code></td>
+                    <j:if test="${it.canCreatePipelines}">
+                      <td class="jenkins-table__cell--tight">
+                        <form method="post" action="${rootURL}/entire-connect/createPipeline"
+                              name="entire-create-pipeline">
+                          <input type="hidden" name="${h.getCrumbRequestField()}" value="${h.getCrumb(request2)}"/>
+                          <input type="hidden" name="context" value="${it.context}"/>
+                          <input type="hidden" name="credential" value="${it.credentials.id}"/>
+                          <input type="hidden" name="repository" value="${repository.id()}"/>
+                          <button type="submit" class="jenkins-button">${%Create Multibranch Pipeline}</button>
+                        </form>
+                      </td>
+                    </j:if>
+                  </tr>
+                </j:forEach>
+              </tbody>
+            </table>
+            <j:if test="${it.repositories.size() > it.shownRepositories.size()}">
+              <p>${%and} ${it.repositories.size() - it.shownRepositories.size()} ${%more}</p>
+            </j:if>
           </div>
         </j:otherwise>
       </j:choose>
 
       <j:if test="${it.canCreateJobs}">
-        <h2>${%Build its repositories}</h2>
         <form method="post" action="${rootURL}/entire-connect/createFolder" name="entire-create-folder">
           <input type="hidden" name="${h.getCrumbRequestField()}" value="${h.getCrumb(request2)}"/>
           <input type="hidden" name="context" value="${it.context}"/>
           <input type="hidden" name="credential" value="${it.credentials.id}"/>
-          <p>
-            ${%An Organization Folder creates a Multibranch Pipeline for each repository with a Jenkinsfile, and keeps them in step with the installation.}
-          </p>
-          <div class="jenkins-form-item">
-            <label class="jenkins-form-label" for="entire-folder-name">${%Name}</label>
-            <input type="text" class="jenkins-input" id="entire-folder-name" name="name" value="${it.folderName}"/>
-          </div>
           <button type="submit" class="jenkins-button jenkins-button--primary">${%Create Organization Folder}</button>
+          <p class="jenkins-form-description">
+            ${%Builds every repository that has a Jenkinsfile, including ones you add in Entire later.}
+          </p>
         </form>
-        <p>
-          ${%Or} <a href="${rootURL}/${it.newItemPath}">${%create a Multibranch Pipeline}</a>
-          ${%for one repository: add an Entire branch source and pick the credential} <code>${it.credentials.id}</code>.
-        </p>
       </j:if>
     </l:main-panel>
   </l:layout>

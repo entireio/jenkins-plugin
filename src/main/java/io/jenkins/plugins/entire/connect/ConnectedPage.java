@@ -1,7 +1,6 @@
 package io.jenkins.plugins.entire.connect;
 
 import hudson.model.Item;
-import hudson.model.ItemGroup;
 import io.jenkins.plugins.entire.EntirePluginCredentials;
 import io.jenkins.plugins.entire.api.Repository;
 import java.io.IOException;
@@ -18,10 +17,13 @@ public final class ConnectedPage {
     private final EntirePluginCredentials credentials;
     private final List<Repository> repositories;
     private final String problem;
+    private final boolean created;
 
-    ConnectedPage(EntireConnectAction.Place place, EntirePluginCredentials credentials) {
+    /** @param created whether the connection created the credential, rather than replacing its connection */
+    ConnectedPage(EntireConnectAction.Place place, EntirePluginCredentials credentials, boolean created) {
         this.place = place;
         this.credentials = credentials;
+        this.created = created;
         List<Repository> listed = null;
         String failure = null;
         try {
@@ -49,6 +51,10 @@ public final class ConnectedPage {
         return place.location();
     }
 
+    public boolean isCreated() {
+        return created;
+    }
+
     /** @return the installation's repositories, or {@code null} when Jenkins could not list them */
     public List<Repository> getRepositories() {
         return repositories;
@@ -69,18 +75,8 @@ public final class ConnectedPage {
                 && place.acl().hasPermission(Item.CREATE);
     }
 
-    public String getFolderName() {
-        ItemGroup<?> group = (ItemGroup<?>) place.contextObject();
-        String name = credentials.getId();
-        for (int n = 2; group.getItem(name) != null; n++) {
-            name = credentials.getId() + "-" + n;
-        }
-        return name;
-    }
-
-    /** @return the New Item page of the folder, relative to the Jenkins root */
-    public String getNewItemPath() {
-        return place.contextObject() instanceof Item item ? item.getUrl() + "newJob" : "view/all/newJob";
+    public boolean isCanCreatePipelines() {
+        return isCanCreateJobs() && EntireConnectAction.multibranchPipeline() != null;
     }
 
     public String reconnectPath() {

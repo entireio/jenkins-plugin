@@ -25,6 +25,7 @@ public class EntirePluginCredentials extends BaseStandardCredentials {
     private String coreUrl;
     private String pluginSlug;
     private String installationId;
+    private String manageUrl;
     private transient volatile EntireClient client;
 
     @DataBoundConstructor
@@ -73,18 +74,43 @@ public class EntirePluginCredentials extends BaseStandardCredentials {
         client = null;
     }
 
+    /** @return the installation's page in Entire, or {@code null} */
+    public String getManageUrl() {
+        return manageUrl;
+    }
+
+    @DataBoundSetter
+    public void setManageUrl(String manageUrl) {
+        String url = Util.fixEmptyAndTrim(manageUrl);
+        try {
+            URI uri = url == null ? null : new URI(url);
+            this.manageUrl = uri != null
+                            && ("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))
+                            && uri.getHost() != null
+                    ? url
+                    : null;
+        } catch (URISyntaxException e) {
+            this.manageUrl = null;
+        }
+    }
+
     public boolean isConnected() {
         return coreUrl != null && pluginSlug != null && installationId != null;
     }
 
-    /** A copy of this credential that acts as the given installation with the given key. */
+    /**
+     * A copy of this credential that acts as the given installation with the given key.
+     *
+     * @param manageUrl the installation's page in Entire, or {@code null}
+     */
     public EntirePluginCredentials connectedTo(
-            Ed25519KeyPair keyPair, String coreUrl, String pluginSlug, String installationId) {
+            Ed25519KeyPair keyPair, String coreUrl, String pluginSlug, String installationId, String manageUrl) {
         EntirePluginCredentials connected = new EntirePluginCredentials(
                 getScope(), getId(), getDescription(), keyPair.getPrivateKey(), keyPair.getPublicKey());
         connected.setCoreUrl(coreUrl);
         connected.setPluginSlug(pluginSlug);
         connected.setInstallationId(installationId);
+        connected.setManageUrl(manageUrl);
         return connected;
     }
 

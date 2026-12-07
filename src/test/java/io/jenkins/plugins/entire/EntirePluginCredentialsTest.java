@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.cloudbees.plugins.credentials.CredentialsScope;
@@ -25,6 +26,7 @@ import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 @WithJenkins
 class EntirePluginCredentialsTest {
     private static final String DOMAIN = "credentials/store/system/domain/_/";
+    private static final String MANAGE = "https://entire.com/gh/acme/-/settings/plugins/jenkins-acme/installed";
 
     @Test
     void storesPrivateKeyEncrypted(JenkinsRule r) throws Exception {
@@ -70,7 +72,9 @@ class EntirePluginCredentialsTest {
     @Test
     void updateDialogKeepsTheKeyPair(JenkinsRule r) throws Exception {
         Ed25519KeyPair pair = Ed25519KeyPair.generate();
-        SystemCredentialsProvider.getInstance().getCredentials().add(credentials(pair));
+        EntirePluginCredentials existing = credentials(pair);
+        existing.setManageUrl(MANAGE);
+        SystemCredentialsProvider.getInstance().getCredentials().add(existing);
 
         try (JenkinsRule.WebClient wc = r.createWebClient()) {
             HtmlPage dialog = dialog(wc, DOMAIN + "credential/entire/updateDialog");
@@ -83,6 +87,18 @@ class EntirePluginCredentialsTest {
         assertThat(saved.getDescription(), is("updated"));
         assertThat(saved.getPublicKey(), is(pair.getPublicKey()));
         assertThat(saved.getPrivateKey().getPlainText(), is(pair.getPrivateKey().getPlainText()));
+        assertThat(saved.getManageUrl(), is(MANAGE));
+    }
+
+    @Test
+    void keepsOnlyAWebPageAsTheManageUrl(JenkinsRule r) {
+        EntirePluginCredentials credentials = credentials(Ed25519KeyPair.generate());
+
+        credentials.setManageUrl("javascript:alert(1)");
+        assertThat(credentials.getManageUrl(), nullValue());
+
+        credentials.setManageUrl(MANAGE);
+        assertThat(credentials.getManageUrl(), is(MANAGE));
     }
 
     @Test
@@ -117,6 +133,7 @@ class EntirePluginCredentialsTest {
                 .element("description", description)
                 .element("privateKey", hidden(dialog, "_.privateKey"))
                 .element("publicKey", hidden(dialog, "_.publicKey"))
+                .element("manageUrl", hidden(dialog, "_.manageUrl"))
                 .element("pluginSlug", "jenkins-acme")
                 .element("installationId", "ins_01ABC")
                 .element("coreUrl", "https://us.auth.entire.io/");

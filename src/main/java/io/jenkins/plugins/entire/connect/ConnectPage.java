@@ -14,8 +14,6 @@ public final class ConnectPage {
 
     private final EntireConnectAction.Place place;
     private final EntirePluginCredentials credentials;
-    private final String credentialId;
-    private final boolean credentialIdInUse;
     private final String connectUrl;
     private final List<EntirePluginCredentials> otherCredentials;
     private final String template;
@@ -24,15 +22,11 @@ public final class ConnectPage {
     ConnectPage(
             EntireConnectAction.Place place,
             EntirePluginCredentials credentials,
-            String credentialId,
-            boolean credentialIdInUse,
             String connectUrl,
             List<EntirePluginCredentials> otherCredentials,
             String template) {
         this.place = place;
         this.credentials = credentials;
-        this.credentialId = credentialId;
-        this.credentialIdInUse = credentialIdInUse;
         this.connectUrl = connectUrl;
         this.otherCredentials = otherCredentials;
         this.template = template;
@@ -42,14 +36,6 @@ public final class ConnectPage {
     /** @return the credential whose connection this page replaces, or {@code null} when it creates one */
     public EntirePluginCredentials getCredentials() {
         return credentials;
-    }
-
-    public String getCredentialId() {
-        return credentialId;
-    }
-
-    public boolean isCredentialIdInUse() {
-        return credentialIdInUse;
     }
 
     /** @return the Entire plugin key credentials already in this folder, when creating one */

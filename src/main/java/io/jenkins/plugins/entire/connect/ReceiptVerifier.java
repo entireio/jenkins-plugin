@@ -18,7 +18,19 @@ final class ReceiptVerifier {
     private static final Duration LEEWAY = Duration.ofMinutes(1);
     private static final Duration MAX_LIFETIME = Duration.ofMinutes(5);
 
-    record Receipt(String coreUrl, String pluginSlug, String installationId, String state) {}
+    /**
+     * @param projectName the Entire project's name, or {@code null}
+     * @param forge where the project's repositories live, such as {@code github}, or {@code null}
+     * @param manageUrl the installation's page in Entire, or {@code null}
+     */
+    record Receipt(
+            String coreUrl,
+            String pluginSlug,
+            String installationId,
+            String state,
+            String projectName,
+            String forge,
+            String manageUrl) {}
 
     @FunctionalInterface
     interface Keys {
@@ -102,7 +114,14 @@ final class ReceiptVerifier {
         if (installationId == null || installationId.isEmpty() || state == null || state.isEmpty()) {
             throw new InvalidReceiptException("it lacks installation_id or state");
         }
-        return new Receipt(issuer, pluginSlug, installationId, state);
+        return new Receipt(
+                issuer,
+                pluginSlug,
+                installationId,
+                state,
+                nonEmpty(string(claims, "project_name")),
+                nonEmpty(string(claims, "forge")),
+                nonEmpty(string(claims, "manage_url")));
     }
 
     private static boolean verifySignature(PublicKey key, String signingInput, byte[] signature) {
@@ -119,6 +138,10 @@ final class ReceiptVerifier {
     private static Instant epochSeconds(JSONObject claims, String name) {
         Object value = claims.opt(name);
         return value instanceof Number number ? Instant.ofEpochSecond(number.longValue()) : null;
+    }
+
+    private static String nonEmpty(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
     }
 
     private static String string(JSONObject object, String name) {

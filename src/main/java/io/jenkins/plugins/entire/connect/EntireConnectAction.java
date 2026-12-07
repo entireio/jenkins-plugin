@@ -17,14 +17,17 @@ import hudson.model.ItemGroup;
 import hudson.model.ModelObject;
 import hudson.model.RootAction;
 import hudson.model.TopLevelItem;
+import hudson.model.TopLevelItemDescriptor;
 import hudson.security.AccessControlled;
 import io.jenkins.plugins.entire.ConnectLink;
 import io.jenkins.plugins.entire.Ed25519KeyPair;
 import io.jenkins.plugins.entire.EntirePluginCredentials;
 import io.jenkins.plugins.entire.api.IssuerKeys;
 import io.jenkins.plugins.entire.api.Jws;
+import io.jenkins.plugins.entire.api.Repository;
 import io.jenkins.plugins.entire.api.TrustedIssuers;
 import io.jenkins.plugins.entire.scm.EntireSCMNavigator;
+import io.jenkins.plugins.entire.scm.EntireSCMSource;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
@@ -33,18 +36,23 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
+import jenkins.branch.BranchSource;
+import jenkins.branch.MultiBranchProject;
 import jenkins.branch.OrganizationFolder;
 import jenkins.model.Jenkins;
 import jenkins.model.JenkinsLocationConfiguration;
@@ -73,7 +81,11 @@ public class EntireConnectAction implements RootAction {
     static final String DEFAULT_TEMPLATE = "jenkins";
     static final String DEFAULT_TRUSTED_CORE_DOMAIN = "auth.entire.io";
     static final String DEFAULT_CREDENTIAL_ID = "entire";
-    private static final Pattern CREDENTIAL_ID = Pattern.compile("[A-Za-z0-9_.-]+");
+    private static final String MULTIBRANCH_PIPELINE =
+            "org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject";
+    private static final Pattern NOT_ID = Pattern.compile("[^a-z0-9_.]+");
+    private static final int MAX_ID_NAME = 48;
+    private static final Map<String, String> FORGES = Map.of("github", "GitHub", "gitlab", "GitLab");
     private static final Logger LOGGER = Logger.getLogger(EntireConnectAction.class.getName());
 
     // A connect link lasts 10 minutes and its receipt 5 more.
@@ -89,22 +101,18 @@ public class EntireConnectAction implements RootAction {
     volatile Predicate<String> trustedCore = EntireConnectAction::isTrustedCore;
     volatile ReceiptVerifier.Keys keys = new IssuerKeys(ProxyConfiguration::newHttpClient, clock)::key;
 
-    /** @param replace whether the connection replaces that of an existing credential, rather than creating one */
-    record Pending(
-            String context,
-            String credentialId,
-            String description,
-            boolean replace,
-            String connectUrl,
-            Instant connectBefore,
-            Instant expiresAt)
+    /**
+     * @param credentialId the credential whose connection this replaces, or {@code null} when it creates one, named
+     *     after the project chosen in Entire
+     */
+    record Pending(String context, String credentialId, String connectUrl, Instant connectBefore, Instant expiresAt)
             implements Serializable {
         boolean isFor(String context, String credentialId) {
-            return this.context.equals(context) && this.credentialId.equals(credentialId);
+            return this.context.equals(context) && Objects.equals(this.credentialId, credentialId);
         }
 
         Pending withoutConnectUrl() {
-            return new Pending(context, credentialId, description, replace, null, connectBefore, expiresAt);
+            return new Pending(context, credentialId, null, connectBefore, expiresAt);
         }
     }
 
@@ -183,7 +191,7 @@ public class EntireConnectAction implements RootAction {
             throws IOException, ServletException {
         ConnectPage page = page(req, context, credential);
         if (page.getConnectUrl() == null) {
-            rsp.sendRedirect2(req.getContextPath() + "/" + path("", page.getContext(), page.getCredentialId()));
+            rsp.sendRedirect2(req.getContextPath() + "/" + page.getPagePath());
             return;
         }
         req.getView(page, "continue.jelly").forward(req, rsp);
@@ -197,9 +205,7 @@ public class EntireConnectAction implements RootAction {
             place.acl().checkPermission(CredentialsProvider.UPDATE);
         } else {
             place.acl().checkPermission(CredentialsProvider.CREATE);
-            if (id == null) {
-                id = defaultCredentialId(place);
-            }
+            id = null;
         }
         List<EntirePluginCredentials> others = new ArrayList<>();
         if (existing == null && place.acl().hasPermission(CredentialsProvider.VIEW)) {
@@ -209,14 +215,7 @@ public class EntireConnectAction implements RootAction {
                 }
             }
         }
-        return new ConnectPage(
-                place,
-                existing,
-                id,
-                existing == null && find(place, id) != null,
-                prepared(req, place.context(), id),
-                others,
-                template());
+        return new ConnectPage(place, existing, prepared(req, place.context(), id), others, template());
     }
 
     @RequirePOST
@@ -224,26 +223,15 @@ public class EntireConnectAction implements RootAction {
             StaplerRequest2 req,
             @QueryParameter String context,
             @QueryParameter String credential,
-            @QueryParameter String description,
-            @QueryParameter boolean replace,
             @QueryParameter boolean webhooks)
             throws InterruptedException {
         Place place = place(context);
         String id = Util.fixEmptyAndTrim(credential);
-        if (id == null || !CREDENTIAL_ID.matcher(id).matches()) {
-            throw new Failure("Choose a credential ID of letters, digits, dots, dashes and underscores.");
-        }
-        if (replace) {
+        if (id != null) {
             place.acl().checkPermission(CredentialsProvider.UPDATE);
-            if (entireCredentials(place, id) == null) {
-                throw new Failure("There is no Entire plugin key credential " + id + " in " + place.location() + ".");
-            }
+            requireEntireCredentials(place, id);
         } else {
             place.acl().checkPermission(CredentialsProvider.CREATE);
-            if (find(place, id) != null) {
-                throw new Failure("A credential with ID " + id + " already exists in " + place.location()
-                        + ". Choose another ID, or connect that credential again from its page.");
-            }
         }
         ConnectPage.BaseUrl base = ConnectPage.BaseUrl.configured();
         if (base.getProblem() != null) {
@@ -280,8 +268,6 @@ public class EntireConnectAction implements RootAction {
                 new Pending(
                         place.context(),
                         id,
-                        Util.fixEmptyAndTrim(description),
-                        replace,
                         connect.toString(),
                         ConnectLink.expiresAt(now),
                         now.plus(PENDING_LIFETIME)));
@@ -315,11 +301,7 @@ public class EntireConnectAction implements RootAction {
     }
 
     @RequirePOST
-    public HttpResponse doPaste(
-            StaplerRequest2 req,
-            @QueryParameter String context,
-            @QueryParameter String credential,
-            @QueryParameter String receipt)
+    public HttpResponse doPaste(StaplerRequest2 req, @QueryParameter String context, @QueryParameter String receipt)
             throws IOException, InterruptedException {
         Place place = place(context);
         place.acl().checkAnyPermission(CredentialsProvider.CREATE, CredentialsProvider.UPDATE);
@@ -329,9 +311,8 @@ public class EntireConnectAction implements RootAction {
             throw new Failure("The connection code did not start in this browser session, or it is more than "
                     + PENDING_LIFETIME.toMinutes() + " minutes old. Start again.");
         }
-        String id = Util.fixEmptyAndTrim(credential);
-        if (id == null || !started.pending().isFor(place.context(), id)) {
-            throw new Failure("The connection code belongs to a different credential.");
+        if (!started.pending().context().equals(place.context())) {
+            throw new Failure("The connection code belongs to a connection started elsewhere in Jenkins.");
         }
         return complete(req, started, verified);
     }
@@ -341,18 +322,19 @@ public class EntireConnectAction implements RootAction {
             StaplerRequest2 req,
             StaplerResponse2 rsp,
             @QueryParameter String context,
-            @QueryParameter String credential)
+            @QueryParameter String credential,
+            @QueryParameter boolean created)
             throws IOException, ServletException {
         Place place = place(context);
         place.acl().checkPermission(CredentialsProvider.VIEW);
         EntirePluginCredentials credentials = requireEntireCredentials(place, Util.fixEmptyAndTrim(credential));
-        req.getView(new ConnectedPage(place, credentials), "index.jelly").forward(req, rsp);
+        req.getView(new ConnectedPage(place, credentials, created), "index.jelly")
+                .forward(req, rsp);
     }
 
     /** Creates an Organization Folder of the credential's installation, beside the credential. */
     @RequirePOST
-    public HttpResponse doCreateFolder(
-            @QueryParameter String context, @QueryParameter String credential, @QueryParameter String name)
+    public HttpResponse doCreateFolder(@QueryParameter String context, @QueryParameter String credential)
             throws IOException {
         Place place = place(context);
         if (!(place.contextObject() instanceof ModifiableTopLevelItemGroup group)) {
@@ -360,14 +342,8 @@ public class EntireConnectAction implements RootAction {
         }
         place.acl().checkPermission(Item.CREATE);
         EntirePluginCredentials credentials = requireEntireCredentials(place, Util.fixEmptyAndTrim(credential));
-        String folderName = Util.fixEmptyAndTrim(name);
-        if (folderName == null) {
-            throw new Failure("Choose a name for the Organization Folder.");
-        }
+        String folderName = freeName(credentials.getId(), name -> ((ItemGroup<?>) group).getItem(name) != null);
         Jenkins.checkGoodName(folderName);
-        if (((ItemGroup<?>) group).getItem(folderName) != null) {
-            throw new Failure("There is already an item named " + folderName + " in " + place.location() + ".");
-        }
         TopLevelItem item = group.createProject(
                 Jenkins.get().getDescriptorByType(OrganizationFolder.DescriptorImpl.class), folderName, true);
         OrganizationFolder folder = (OrganizationFolder) item;
@@ -375,6 +351,42 @@ public class EntireConnectAction implements RootAction {
         folder.save();
         folder.scheduleBuild(0, new Cause.UserIdCause());
         return HttpResponses.redirectViaContextPath("/" + folder.getUrl());
+    }
+
+    /** Creates a Multibranch Pipeline of one of the credential's repositories, beside the credential. */
+    @RequirePOST
+    public HttpResponse doCreatePipeline(
+            @QueryParameter String context, @QueryParameter String credential, @QueryParameter String repository)
+            throws IOException, InterruptedException {
+        Place place = place(context);
+        if (!(place.contextObject() instanceof ModifiableTopLevelItemGroup group)) {
+            throw new Failure("Jobs cannot be created in " + place.location() + ".");
+        }
+        place.acl().checkPermission(Item.CREATE);
+        TopLevelItemDescriptor descriptor = multibranchPipeline();
+        if (descriptor == null) {
+            throw new Failure("Multibranch Pipelines need the Pipeline: Multibranch plugin.");
+        }
+        EntirePluginCredentials credentials = requireEntireCredentials(place, Util.fixEmptyAndTrim(credential));
+        Repository chosen = credentials.client().listRepositories().stream()
+                .filter(r -> r.id().equals(repository))
+                .findFirst()
+                .orElseThrow(() -> new Failure("Entire gives Jenkins no repository " + repository + "."));
+        String base = chosen.fullName() == null
+                ? chosen.id()
+                : chosen.fullName().substring(chosen.fullName().lastIndexOf('/') + 1);
+        String jobName = freeName(base, name -> ((ItemGroup<?>) group).getItem(name) != null);
+        Jenkins.checkGoodName(jobName);
+        MultiBranchProject<?, ?> project = (MultiBranchProject<?, ?>) group.createProject(descriptor, jobName, true);
+        project.getSourcesList().add(new BranchSource(new EntireSCMSource(credentials.getId(), chosen.id())));
+        project.save();
+        project.scheduleBuild(0, new Cause.UserIdCause());
+        return HttpResponses.redirectViaContextPath("/" + project.getUrl());
+    }
+
+    /** @return the Multibranch Pipeline job type, or {@code null} when Pipeline: Multibranch is not installed */
+    static TopLevelItemDescriptor multibranchPipeline() {
+        return Jenkins.get().getDescriptor(MULTIBRANCH_PIPELINE) instanceof TopLevelItemDescriptor d ? d : null;
     }
 
     /** Sets the Jenkins URL to the one this browser uses. */
@@ -402,39 +414,43 @@ public class EntireConnectAction implements RootAction {
         Pending pending = started.pending();
         Place place = place(pending.context());
         Ed25519KeyPair keyPair = started.keyPair();
-        if (pending.replace()) {
+        String id;
+        if (pending.credentialId() != null) {
+            id = pending.credentialId();
             place.acl().checkPermission(CredentialsProvider.UPDATE);
-            Found found = find(place, pending.credentialId());
+            Found found = find(place, id);
             if (found == null || !(found.credentials() instanceof EntirePluginCredentials current)) {
-                throw new Failure(
-                        "The credential " + pending.credentialId() + " was removed while connecting. Start again.");
+                throw new Failure("The credential " + id + " was removed while connecting. Start again.");
             }
-            EntirePluginCredentials connected =
-                    current.connectedTo(keyPair, receipt.coreUrl(), receipt.pluginSlug(), receipt.installationId());
+            EntirePluginCredentials connected = current.connectedTo(
+                    keyPair, receipt.coreUrl(), receipt.pluginSlug(), receipt.installationId(), receipt.manageUrl());
             if (!found.store().updateCredentials(found.domain(), current, connected)) {
                 throw new Failure("The credential changed while connecting. Start again.");
             }
         } else {
             place.acl().checkPermission(CredentialsProvider.CREATE);
-            if (find(place, pending.credentialId()) != null) {
-                throw new Failure("A credential with ID " + pending.credentialId() + " was added to " + place.location()
-                        + " while connecting. Start again with another ID.");
-            }
+            id = credentialId(place, receipt.projectName());
             EntirePluginCredentials created = new EntirePluginCredentials(
                             CredentialsScope.GLOBAL,
-                            pending.credentialId(),
-                            pending.description(),
+                            id,
+                            description(receipt),
                             keyPair.getPrivateKey(),
                             keyPair.getPublicKey())
-                    .connectedTo(keyPair, receipt.coreUrl(), receipt.pluginSlug(), receipt.installationId());
+                    .connectedTo(
+                            keyPair,
+                            receipt.coreUrl(),
+                            receipt.pluginSlug(),
+                            receipt.installationId(),
+                            receipt.manageUrl());
             if (!place.store().addCredentials(Domain.global(), created)) {
-                throw new Failure("Could not add the credential " + pending.credentialId() + ". Start again.");
+                throw new Failure("Could not add the credential " + id + ". Start again.");
             }
         }
         pending(req)
                 .replaceAll(
                         (state, p) -> p.isFor(pending.context(), pending.credentialId()) ? p.withoutConnectUrl() : p);
-        return HttpResponses.redirectViaContextPath("/" + path("connected", pending.context(), pending.credentialId()));
+        return HttpResponses.redirectViaContextPath("/" + path("connected", pending.context(), id)
+                + (pending.credentialId() == null ? "&created=true" : ""));
     }
 
     static Place place(String context) {
@@ -499,12 +515,37 @@ public class EntireConnectAction implements RootAction {
         return credentials;
     }
 
-    private static String defaultCredentialId(Place place) {
-        String id = DEFAULT_CREDENTIAL_ID;
-        for (int n = 2; find(place, id) != null; n++) {
-            id = DEFAULT_CREDENTIAL_ID + "-" + n;
+    /** @return an unused ID naming the project, such as {@code entire-acme} */
+    static String credentialId(Place place, String projectName) {
+        String name = projectName == null
+                ? ""
+                : NOT_ID.matcher(Normalizer.normalize(projectName.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
+                                .replaceAll("\\p{M}", ""))
+                        .replaceAll("-");
+        if (name.length() > MAX_ID_NAME) {
+            name = name.substring(0, MAX_ID_NAME);
         }
-        return id;
+        name = name.replaceAll("^-+|-+$", "");
+        String base = name.isEmpty() ? DEFAULT_CREDENTIAL_ID : DEFAULT_CREDENTIAL_ID + "-" + name;
+        return freeName(base, id -> find(place, id) != null);
+    }
+
+    static String description(ReceiptVerifier.Receipt receipt) {
+        if (receipt.projectName() == null) {
+            return "Entire";
+        }
+        String forge = receipt.forge() == null || receipt.forge().equals("entire")
+                ? null
+                : FORGES.getOrDefault(receipt.forge(), receipt.forge());
+        return "Entire: " + receipt.projectName() + (forge == null ? "" : " (" + forge + ")");
+    }
+
+    private static String freeName(String base, Predicate<String> taken) {
+        String name = base;
+        for (int n = 2; taken.test(name); n++) {
+            name = base + "-" + n;
+        }
+        return name;
     }
 
     static String template() {

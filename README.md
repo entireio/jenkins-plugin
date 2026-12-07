@@ -9,9 +9,11 @@ Each Jenkins instance acts as its own private Entire plugin, identified by an Ed
 ### Connect to Entire
 
 1. Open **Manage Jenkins » Connect to Entire**. To keep the credential with one folder's jobs, use **Connect to Entire** in that folder instead.
-2. Keep or change the credential ID, and choose **Connect to Entire**. Untick **Entire can reach this Jenkins** if Entire cannot reach the Jenkins URL from the internet. Jenkins then finds changes by scanning instead of through webhooks.
-3. In Entire, pick the project and repositories, and consent. Entire returns you to Jenkins, which adds an **Entire plugin key** credential with a new key, the plugin slug, installation ID and Core URL. The private key never leaves Jenkins.
-4. Jenkins lists the repositories the installation covers. Choose **Create Organization Folder** to build all of them, or create a Multibranch Pipeline for one.
+2. Choose **Connect to Entire**. On an https Jenkins URL, untick **Entire can send webhooks to** that URL if Entire cannot reach it from the internet. Jenkins then finds changes by scanning instead of through webhooks.
+3. In Entire, pick the project and repositories, and consent. Entire returns you to Jenkins, which adds an **Entire plugin key** credential with a new key, the plugin slug, installation ID and Core URL. The private key never leaves Jenkins. The credential is named after the project, such as `entire-acme` with the description `Entire: acme (GitHub)`, plus `-2` and so on if that ID is taken.
+4. Jenkins lists the repositories the installation covers. Choose **Create Organization Folder** to build all of them in a folder named after the credential, or **Create Multibranch Pipeline** beside a repository to build only that one. You can also create a Multibranch Pipeline under **New Item**: add an Entire branch source and pick the credential and repository.
+
+The credential's **Update credential** dialog links to the installation in Entire.
 
 Entire derives this Jenkins's webhook and return URLs from the **Jenkins URL** under **Manage Jenkins » System**, including any path prefix. If it is not set, the Connect page offers to set it to the URL your browser is using. Start from that URL: the connection belongs to your browser session there. On plain HTTP, other than to `localhost`, Entire cannot return you to Jenkins. It opens in a new tab and shows a connection code instead: paste it on the Connect page within 5 minutes.
 

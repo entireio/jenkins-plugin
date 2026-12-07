@@ -23,6 +23,7 @@ import io.jenkins.plugins.entire.Ed25519KeyPair;
 import io.jenkins.plugins.entire.EntirePluginCredentials;
 import io.jenkins.plugins.entire.api.Jws;
 import io.jenkins.plugins.entire.scm.EntireSCMNavigator;
+import io.jenkins.plugins.entire.scm.EntireSCMSource;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URL;
@@ -35,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import jenkins.branch.OrganizationFolder;
 import jenkins.model.Jenkins;
 import jenkins.model.JenkinsLocationConfiguration;
@@ -47,6 +49,7 @@ import org.htmlunit.html.HtmlForm;
 import org.htmlunit.html.HtmlInput;
 import org.htmlunit.html.HtmlPage;
 import org.htmlunit.util.NameValuePair;
+import org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -163,23 +166,34 @@ class EntireConnectActionTest {
     }
 
     @Test
-    void connectingCreatesTheCredentialWhenEntireReturns() throws Exception {
+    void connectingCreatesACredentialNamedAfterTheProjectWhenEntireReturns() throws Exception {
+        String manage = entireUrl + "/gh/acme/-/settings/plugins/" + SLUG + "/installed";
         try (JenkinsRule.WebClient wc = webClient()) {
             HtmlPage page = wc.goTo(NEW);
-            assertThat(page.getElementById("entire-credential-id").getAttribute("value"), is("entire-2"));
             assertThat(page.getElementById("entire-other-credentials").getTextContent(), containsString("entire"));
 
-            String link = start(wc, page, Map.of("credential", "team-entire", "description", "Team"));
-            assertThat(find("team-entire"), nullValue());
+            String link = start(wc, page, Map.of());
+            assertThat(credentialCount(), is(1));
 
-            HtmlPage connected = wc.goTo(callback(receipt(state(link)), state(link)));
+            String receipt = receipt(
+                    state(link),
+                    c -> c.element("project_name", "Acme Web")
+                            .element("forge", "github")
+                            .element("manage_url", manage));
+            HtmlPage connected = wc.goTo(callback(receipt, state(link)));
 
             assertThat(connected.getUrl().toString(), containsString("/entire-connect/connected?"));
-            assertThat(connected.getElementById("entire-connection").getTextContent(), containsString(SLUG));
+            assertThat(
+                    connected.getElementById("entire-connection").getTextContent(),
+                    containsString("created the credential entire-acme-web."));
             assertThat(connected.getElementById("entire-repositories").getTextContent(), containsString("acme/app"));
+
+            HtmlPage update = wc.goTo("credentials/store/system/domain/_/credential/entire-acme-web/updateDialog");
+            assertThat(update.<DomElement>querySelector("a.entire-manage").getAttribute("href"), is(manage));
         }
-        EntirePluginCredentials created = find("team-entire");
-        assertThat(created.getDescription(), is("Team"));
+        EntirePluginCredentials created = find("entire-acme-web");
+        assertThat(created.getDescription(), is("Entire: Acme Web (GitHub)"));
+        assertThat(created.getManageUrl(), is(manage));
         assertThat(created.getScope(), is(CredentialsScope.GLOBAL));
         assertThat(created.getPluginSlug(), is(SLUG));
         assertThat(created.getInstallationId(), is(INSTALLATION));
@@ -189,24 +203,36 @@ class EntireConnectActionTest {
     }
 
     @Test
-    void doesNotCreateACredentialOverAnotherWithTheSameId() throws Exception {
+    void aNewCredentialTakesAnIdNoOtherHas() throws Exception {
         try (JenkinsRule.WebClient wc = webClient()) {
-            HtmlPage page = wc.goTo(NEW);
-            assertThat(
-                    startFailure(wc, page, Map.of("credential", "entire")),
-                    containsString("A credential with ID entire already exists"));
-            assertThat(
-                    startFailure(wc, page, Map.of("credential", "no spaces")),
-                    containsString("Choose a credential ID"));
-
-            String link = start(wc, page, Map.of("credential", "late"));
+            String link = start(wc, wc.goTo(NEW), Map.of());
             SystemCredentialsProvider.getInstance()
                     .getCredentials()
-                    .add(credentials("late", Ed25519KeyPair.generate()));
-            assertThat(
-                    failure(wc, callback(receipt(state(link)), state(link))), containsString("was added to Jenkins"));
+                    .add(credentials("entire-acme", Ed25519KeyPair.generate()));
+            wc.goTo(callback(
+                    receipt(state(link), c -> c.element("project_name", "acme").element("forge", "entire")),
+                    state(link)));
+
+            link = start(wc, wc.goTo(NEW), Map.of());
+            wc.goTo(callback(receipt(state(link)), state(link)));
         }
-        assertThat(find("late").getPluginSlug(), nullValue());
+        assertThat(find("entire-acme").getPluginSlug(), nullValue());
+        assertThat(find("entire-acme-2").getDescription(), is("Entire: acme"));
+        assertThat(find("entire-2").getDescription(), is("Entire"));
+        assertThat(find("entire").getPluginSlug(), nullValue());
+    }
+
+    @Test
+    void theCredentialIdKeepsOnlyLettersDigitsDotsAndUnderscoresOfTheProjectName() throws Exception {
+        try (JenkinsRule.WebClient wc = webClient()) {
+            String link = start(wc, wc.goTo(NEW), Map.of());
+            wc.goTo(callback(receipt(state(link), c -> c.element("project_name", " Ünïcode/Team.Two  ")), state(link)));
+
+            link = start(wc, wc.goTo(NEW), Map.of());
+            wc.goTo(callback(receipt(state(link), c -> c.element("project_name", "日本")), state(link)));
+        }
+        assertThat(find("entire-unicode-team.two").getInstallationId(), is(INSTALLATION));
+        assertThat(find("entire-2").getDescription(), is("Entire: 日本"));
     }
 
     @Test
@@ -284,7 +310,9 @@ class EntireConnectActionTest {
             key = key(link);
 
             HtmlPage connected = wc.goTo(callback(receipt(state), state));
-            assertThat(connected.getElementById("entire-connection").getTextContent(), containsString(SLUG));
+            assertThat(
+                    connected.getElementById("entire-connection").getTextContent(),
+                    containsString("connected the credential entire again"));
             assertThat(wc.goTo(PAGE).getElementById("entire-continue"), nullValue());
 
             assertThat(failure(wc, callback(receipt(state), state)), containsString("did not start in this browser"));
@@ -323,13 +351,13 @@ class EntireConnectActionTest {
     @Test
     void aCancelledConsentChangesNothing() throws Exception {
         try (JenkinsRule.WebClient wc = webClient()) {
-            String state = state(start(wc, wc.goTo(NEW), Map.of("credential", "cancelled")));
+            String state = state(start(wc, wc.goTo(NEW), Map.of()));
 
             assertThat(
                     failure(wc, "entire-connect/callback?error=access_denied&state=" + encode(state)),
                     containsString("cancelled"));
         }
-        assertThat(find("cancelled"), nullValue());
+        assertThat(credentialCount(), is(1));
     }
 
     @Test
@@ -354,7 +382,7 @@ class EntireConnectActionTest {
             HtmlPage page = wc.goTo(NEW);
             assertThat(page.getElementById("entire-webhooks"), nullValue());
 
-            HtmlPage prepared = prepare(wc, page, true, Map.of("credential", "pasted"), "");
+            HtmlPage prepared = prepare(wc, page, true, Map.of(), "");
             assertThat(prepared.getElementById("entire-continue").getAttribute("target"), is("_blank"));
             JSONObject claims = json(token.split("\\.")[1]);
             assertThat(claims.getString("base_url"), is("http://jenkins.corp:8080"));
@@ -364,9 +392,9 @@ class EntireConnectActionTest {
             List<NameValuePair> params = fields(paste);
             params.add(new NameValuePair("receipt", receipt(claims.getString("state"))));
             HtmlPage connected = wc.getPage(post(prepared, paste, params));
-            assertThat(connected.getElementById("entire-connection").getTextContent(), containsString(INSTALLATION));
+            assertThat(connected.getElementById("entire-connection").getTextContent(), containsString("entire-2"));
         }
-        assertThat(find("pasted").getInstallationId(), is(INSTALLATION));
+        assertThat(find("entire-2").getInstallationId(), is(INSTALLATION));
     }
 
     @Test
@@ -376,7 +404,6 @@ class EntireConnectActionTest {
 
         try (JenkinsRule.WebClient wc = webClient()) {
             HtmlPage page = wc.goTo(NEW + "team");
-            assertThat(page.getElementById("entire-credential-id").getAttribute("value"), is("entire"));
             String state = state(start(wc, page, Map.of()));
             wc.goTo(callback(receipt(state), state));
         }
@@ -391,24 +418,54 @@ class EntireConnectActionTest {
     @Test
     void createsAnOrganizationFolderForTheInstallation() throws Exception {
         try (JenkinsRule.WebClient wc = webClient()) {
-            String link = start(wc, wc.goTo(NEW), Map.of("credential", "acme"));
-            HtmlPage connected = wc.goTo(callback(receipt(state(link)), state(link)));
+            String link = start(wc, wc.goTo(NEW), Map.of());
+            HtmlPage connected =
+                    wc.goTo(callback(receipt(state(link), c -> c.element("project_name", "acme")), state(link)));
             HtmlForm form = connected.getFormByName("entire-create-folder");
-            assertThat(form.getInputByName("name").getValue(), is("acme"));
 
             HtmlPage folderPage = wc.getPage(post(connected, form, fields(form)));
-            assertThat(folderPage.getUrl().toString(), endsWith("/job/acme/"));
+            assertThat(folderPage.getUrl().toString(), endsWith("/job/entire-acme/"));
+
+            folderPage = wc.getPage(post(connected, form, fields(form)));
+            assertThat(folderPage.getUrl().toString(), endsWith("/job/entire-acme-2/"));
         }
-        OrganizationFolder folder = r.jenkins.getItemByFullName("acme", OrganizationFolder.class);
+        OrganizationFolder folder = r.jenkins.getItemByFullName("entire-acme", OrganizationFolder.class);
         assertThat(folder.getNavigators().get(0), instanceOf(EntireSCMNavigator.class));
-        assertThat(((EntireSCMNavigator) folder.getNavigators().get(0)).getCredentialsId(), is("acme"));
+        assertThat(((EntireSCMNavigator) folder.getNavigators().get(0)).getCredentialsId(), is("entire-acme"));
+    }
+
+    @Test
+    void createsAMultibranchPipelineForOneRepository() throws Exception {
+        try (JenkinsRule.WebClient wc = webClient()) {
+            String link = start(wc, wc.goTo(NEW), Map.of());
+            HtmlPage connected = wc.goTo(callback(receipt(state(link)), state(link)));
+            HtmlForm form = connected.getFormByName("entire-create-pipeline");
+
+            HtmlPage jobPage = wc.getPage(post(connected, form, fields(form)));
+            assertThat(jobPage.getUrl().toString(), endsWith("/job/app/"));
+
+            jobPage = wc.getPage(post(connected, form, fields(form)));
+            assertThat(jobPage.getUrl().toString(), endsWith("/job/app-2/"));
+
+            List<NameValuePair> other = fields(form);
+            other.removeIf(p -> p.getName().equals("repository"));
+            other.add(new NameValuePair("repository", "repo_other"));
+            wc.setThrowExceptionOnFailingStatusCode(false);
+            assertThat(
+                    wc.getPage(post(connected, form, other)).getWebResponse().getContentAsString(),
+                    containsString("no repository repo_other"));
+        }
+        WorkflowMultiBranchProject project = r.jenkins.getItemByFullName("app", WorkflowMultiBranchProject.class);
+        EntireSCMSource source = (EntireSCMSource) project.getSCMSources().get(0);
+        assertThat(source.getRepositoryId(), is("repo_1"));
+        assertThat(source.getCredentialsId(), is("entire-2"));
     }
 
     @Test
     void theConnectedPageSaysWhenItCannotListRepositories() throws Exception {
         repositoriesStatus = 500;
         try (JenkinsRule.WebClient wc = webClient()) {
-            String link = start(wc, wc.goTo(NEW), Map.of("credential", "broken"));
+            String link = start(wc, wc.goTo(NEW), Map.of());
             HtmlPage connected = wc.goTo(callback(receipt(state(link)), state(link)));
 
             assertThat(connected.getElementById("entire-repositories-problem"), notNullValue());
@@ -471,7 +528,7 @@ class EntireConnectActionTest {
             HtmlPage page = wc.goTo(NEW);
             assertThat(page.getElementById("entire-browsing-elsewhere"), nullValue());
             assertThat(page.getElementById("entire-loopback"), notNullValue());
-            assertThat(page.getElementById("entire-paste-section").getTagName(), is("details"));
+            assertThat(page.getElementsByName("entire-paste").isEmpty(), is(true));
         }
     }
 
@@ -565,11 +622,14 @@ class EntireConnectActionTest {
     }
 
     private String receipt(String state) {
-        return Jws.signEd25519(
-                core.getPrivate(),
-                ReceiptVerifierTest.header(),
-                ReceiptVerifierTest.claims(Instant.now(), SLUG, INSTALLATION, state)
-                        .element("iss", entireUrl));
+        return receipt(state, c -> {});
+    }
+
+    private String receipt(String state, Consumer<JSONObject> customize) {
+        JSONObject claims = ReceiptVerifierTest.claims(Instant.now(), SLUG, INSTALLATION, state)
+                .element("iss", entireUrl);
+        customize.accept(claims);
+        return Jws.signEd25519(core.getPrivate(), ReceiptVerifierTest.header(), claims);
     }
 
     private static String callback(String receipt, String state) {
@@ -602,6 +662,13 @@ class EntireConnectActionTest {
     private static EntirePluginCredentials credentials(String id, Ed25519KeyPair pair) {
         return new EntirePluginCredentials(
                 CredentialsScope.GLOBAL, id, "Entire", pair.getPrivateKey(), pair.getPublicKey());
+    }
+
+    private static int credentialCount() {
+        return SystemCredentialsProvider.getInstance().getCredentials().stream()
+                .filter(EntirePluginCredentials.class::isInstance)
+                .toList()
+                .size();
     }
 
     private static EntirePluginCredentials find(String id) {
