@@ -1,0 +1,13 @@
+Lets make a plan.  How can we make setting up a credential via a templated plugin super simple
+
+---
+
+Decisions:
+1. If one kind is fine, I'm ok with it.
+2. I'm not sure.  Whatever you recommend.
+3. Is the ID set before the connection?  entire is fine then.
+4. Maybe lets do it all and I'll go through it again.
+
+---
+
+commit
