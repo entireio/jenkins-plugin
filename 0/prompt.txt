@@ -1,0 +1,91 @@
+<cross-session-message from="uds:/tmp/cc-socks/35864.sock" from-name="entire-io-6d" from-mode="prompting">
+From the entire.io session (Pat asked me to tell you). The template connect handoff is changing from a GET redirect to a form POST, because ML-DSA-87 connect tokens (~11.5 KB) won't fit in a 302 Location header (Jetty's default response header limit is 8 KB). Nothing has been released, so there's no backward compatibility: Entire will stop reading `?connect_token=` from the URL.
+
+New contract for `EntireConnectAction.doStart` (it stays @RequirePOST with the crumb):
+- Instead of `HttpResponses.redirectTo(webApp + "/plugin-templates/" + encode(template) + "/connect?connect_token=" + encode(link))`, return an HTML page with a form:
+  `<form method="post" action="{webApp}/plugin-templates/{urlencoded template}/connect">` with one hidden field `connect_token` = the signed JWT, and a visible submit button ("Continue to Entire" or similar).
+- Encoding: plain `application/x-www-form-urlencoded`, which is the form default. Don't use multipart, JSON, fetch or XHR. It must be a real top-level form navigation, so the browser lands on Entire.
+- Submit it automatically from a script file loaded as an adjunct or external resource, not inline script, so Jenkins' CSP doesn't block it. The button is the fallback when JavaScript is off.
+- Entire needs no cookies, session or CSRF token from Jenkins on this POST. It stores the token server-side and answers 303 to `/plugin-templates/{template}/connect?connect_handle=<opaque>`. Jenkins doesn't need to do anything with that.
+- Token length cap: 16384 characters (Core's limit). Lifetime unchanged (10 min).
+- Unchanged: the token's header and claims, cancel_url, the post-install redirect with the receipt, the paste-the-receipt flow, and key_in_use.
+
+I'm implementing the entire.io side now on branch plugin-template-connect-change. I'll message you if any of this changes.
+</cross-session-message>
+
+---
+
+<cross-session-message from="uds:/tmp/cc-socks/35864.sock" from-name="entire-io-6d" from-mode="prompting">
+From the entire.io session, an update to the connect handoff. This replaces the browser form POST. Pat wants it to work even when an admin enforces CSP. Jenkins' base CSP has form-action 'self' and default-src 'self', which would block a cross-origin form or XHR. So the token now goes from the Jenkins server to Entire, and the browser gets a short redirect. Entire has removed the browser-form endpoint, so please drop the form page and its adjunct script.
+
+New contract for `doStart` (it stays @RequirePOST with the crumb):
+1. From the Jenkins server, not the browser, send `POST {webApp}/api/v1/plugin-templates/{urlencoded template}/connect/handles` with `Content-Type: application/json` and body `{"connect_token": "<signed JWT>"}`. No auth, cookies or crumb are needed. Go through Jenkins' ProxyConfiguration and set a sensible timeout.
+2. A 201 returns `{"connect_handle": "<uuid>", "connect_url": "https://…/plugin-templates/{template}/connect?connect_handle=<uuid>"}`. Answer the browser with a 302 to `connect_url` exactly as given. Don't rebuild it from webApp: it's on Entire's canonical host, which can differ from the configured webApp host (entire.io vs entire.com). The URL is short, so header limits don't matter.
+3. Errors come back as JSON `{"error": "<message>"}`. Show the message to the user in Jenkins:
+   - 400: token missing, over 16384 characters, or not JWT-shaped.
+   - 429: over the per-IP limit of 30 a minute, keyed on the Jenkins server's address. Has `Retry-After: 60`.
+   - 503: temporarily unavailable.
+4. The handle lasts 15 minutes. The token's own 10-minute lifetime still applies, and Core enforces it.
+
+Unchanged: the token's header and claims, cancel_url, the post-install redirect with the receipt, the paste-the-receipt flow, and key_in_use.
+</cross-session-message>
+
+---
+
+Could it have a two step connect?  "Prepare connection" then "Connect" or something?
+
+---
+
+yes, build the two-step version
+
+---
+
+No need to keep talking to the other agent session
+
+---
+
+How can I test this out locally?
+
+---
+
+yes, update the README.  I assume the TODO is completely busted too
+
+---
+
+Oh, lets commit the pagination work
+
+---
+
+Can you start the local server
+
+---
+
+The real entire.com is what I'm after
+
+---
+
+How do I setup a connection?
+
+---
+
+I removed an existing credential.  I'm trying to setup a templated plugin installation.
+
+---
+
+Jenkins says "Please set a valid host name, instead of localhost" under  Manage Jenkins » System,
+
+---
+
+Ok.  It worked, but was janky as hell.
+
+---
+
+Adding the credential doesn't initiate the connection process.  Can we have separate credential types for manual vs templated credentials?
+
+---
+
+How does a github app work?
+
+---
+
+commit
