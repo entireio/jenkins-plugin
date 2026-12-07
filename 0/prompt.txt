@@ -1,0 +1,25 @@
+Lets address this one: check each delivery's core_url against trusted Cores
+
+---
+
+Lets address this one: check each delivery's core_url against trusted Cores.  Is this just verifying the pattern?
+
+---
+
+Are we verifying the receipt signature?
+
+---
+
+Oh, yeah that's a bad call to verify the core-url.  We want to make sure we're verifying signature and the issuers match a pre-known pattern.
+
+---
+
+Ok.  That's way down the list for me at the moment.  Can we do this one? 1.  Look up a single repository with a token scoped to it, instead of listing every repository.
+
+---
+
+In a new worktree and sub-agent, can you start looking at • Speed up the webhook tests
+
+---
+
+commit
