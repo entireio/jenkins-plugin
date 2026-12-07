@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
+import com.cloudbees.plugins.credentials.Credentials;
 import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.SystemCredentialsProvider;
 import com.sun.net.httpserver.HttpServer;
@@ -27,6 +28,7 @@ import java.security.Signature;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -319,6 +321,34 @@ class EntireWebhookActionTest {
 
         assertThat(post(body, token(body)).statusCode(), is(200));
         assertThat(nextEvent(), notNullValue());
+    }
+
+    @Test
+    void findsCredentialsAddedWithoutAnEventOnceTheLastScanIsOldEnough() throws Exception {
+        ConfiguredInstallationsTest.TestClock clock = new ConfiguredInstallationsTest.TestClock(Instant.now());
+        ConfiguredInstallations.get().clock = clock;
+        List<Credentials> unsaved = SystemCredentialsProvider.getInstance().getCredentials();
+        String body = refDelivery("dlv_1");
+        assertThat(post(body, token(body)).statusCode(), is(200));
+        assertThat(nextEvent(), notNullValue());
+
+        unsaved.add(ConfiguredInstallationsTest.credentials("other", "jenkins-other", "ins_02XYZ"));
+        String other = refDelivery("dlv_2").replace(SLUG, "jenkins-other").replace(INSTALLATION, "ins_02XYZ");
+        assertRejected(post(other, token(other, c -> c.element("aud", "jenkins-other"))), 401);
+        clock.advance(ConfiguredInstallations.MISS_RESCAN_INTERVAL);
+        assertThat(
+                post(other, token(other, c -> c.element("aud", "jenkins-other")))
+                        .statusCode(),
+                is(200));
+        assertThat(nextEvent().delivery().installationId(), is("ins_02XYZ"));
+
+        unsaved.add(ConfiguredInstallationsTest.credentials("third", SLUG, "ins_03"));
+        String third = refDelivery("dlv_3").replace(INSTALLATION, "ins_03");
+        assertThat(post(third, token(third)).statusCode(), is(200));
+        assertThat(RecordingListener.EVENTS.poll(500, TimeUnit.MILLISECONDS), nullValue());
+        clock.advance(ConfiguredInstallations.MISS_RESCAN_INTERVAL);
+        assertThat(post(third, token(third)).statusCode(), is(200));
+        assertThat(nextEvent().delivery().installationId(), is("ins_03"));
     }
 
     @TestExtension

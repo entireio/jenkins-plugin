@@ -35,6 +35,10 @@ final class DeliveryVerifier {
         private Authenticated(JSONObject claims) {
             this.claims = claims;
         }
+
+        Set<String> audiences() {
+            return DeliveryVerifier.audiences(claims.opt("aud"));
+        }
     }
 
     static final class RejectedException extends Exception {

@@ -1,30 +1,24 @@
 package io.jenkins.plugins.entire.webhook;
 
-import com.cloudbees.plugins.credentials.CredentialsProvider;
 import hudson.Extension;
 import hudson.ProxyConfiguration;
-import hudson.model.Item;
-import hudson.model.ItemGroup;
 import hudson.model.UnprotectedRootAction;
-import hudson.security.ACL;
-import hudson.security.ACLContext;
-import io.jenkins.plugins.entire.EntirePluginCredentials;
 import io.jenkins.plugins.entire.api.IssuerKeys;
 import io.jenkins.plugins.entire.api.TrustedIssuers;
+import io.jenkins.plugins.entire.webhook.ConfiguredInstallations.Installation;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.HashSet;
+import java.util.Collections;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
-import jenkins.model.Jenkins;
 import net.sf.json.JSONException;
 import net.sf.json.JSONObject;
 import org.kohsuke.stapler.StaplerRequest2;
@@ -50,8 +44,6 @@ public class EntireWebhookAction implements UnprotectedRootAction {
             new DeliveryVerifier(new IssuerKeys(ProxyConfiguration::newHttpClient, clock), clock);
     private final ExpiringSet handledDeliveries = new ExpiringSet(DELIVERY_CAPACITY, true, clock);
     volatile Predicate<String> trustedIssuer = EntireWebhookAction::isTrustedIssuer;
-
-    private record Installation(String pluginSlug, String installationId) {}
 
     @Override
     public String getIconFileName() {
@@ -79,13 +71,12 @@ public class EntireWebhookAction implements UnprotectedRootAction {
             respond(rsp, 413, "The delivery exceeds " + MAX_BODY_BYTES + " bytes");
             return;
         }
-        Set<Installation> installations;
+        ConfiguredInstallations configured = ConfiguredInstallations.get();
         Set<String> audiences;
         try {
             DeliveryVerifier.Authenticated token = verifier.authenticate(req.getHeader("Authorization"), trustedIssuer);
-            installations = configuredInstallations();
-            Set<String> slugs =
-                    installations.stream().map(Installation::pluginSlug).collect(Collectors.toUnmodifiableSet());
+            Set<String> claimed = token.audiences();
+            Set<String> slugs = slugs(configured.find(found -> !Collections.disjoint(slugs(found), claimed)));
             audiences = verifier.verify(token, body, slugs::contains);
         } catch (DeliveryVerifier.RejectedException e) {
             LOGGER.log(e.level(), "Rejected an Entire webhook delivery with HTTP {0}: {1}", new Object[] {
@@ -113,7 +104,8 @@ public class EntireWebhookAction implements UnprotectedRootAction {
             return;
         }
 
-        if (!installations.contains(new Installation(delivery.pluginSlug(), delivery.installationId()))) {
+        Installation installation = new Installation(delivery.pluginSlug(), delivery.installationId());
+        if (!configured.find(found -> found.contains(installation)).contains(installation)) {
             LOGGER.log(
                     Level.INFO,
                     "Ignoring Entire delivery {0} for installation {1} of {2}, which no credential configures",
@@ -155,27 +147,8 @@ public class EntireWebhookAction implements UnprotectedRootAction {
         return TrustedIssuers.trusts(TRUSTED_DOMAIN_PROPERTY, DEFAULT_TRUSTED_DOMAIN, issuer);
     }
 
-    private static Set<Installation> configuredInstallations() {
-        Set<Installation> installations = new HashSet<>();
-        try (ACLContext ignored = ACL.as2(ACL.SYSTEM2)) {
-            Jenkins jenkins = Jenkins.get();
-            addInstallations(jenkins, installations);
-            for (Item item : jenkins.allItems(Item.class)) {
-                if (item instanceof ItemGroup<?> group) {
-                    addInstallations(group, installations);
-                }
-            }
-        }
-        return installations;
-    }
-
-    private static void addInstallations(ItemGroup<?> group, Set<Installation> installations) {
-        for (EntirePluginCredentials credentials :
-                CredentialsProvider.lookupCredentialsInItemGroup(EntirePluginCredentials.class, group, ACL.SYSTEM2)) {
-            if (credentials.getPluginSlug() != null && credentials.getInstallationId() != null) {
-                installations.add(new Installation(credentials.getPluginSlug(), credentials.getInstallationId()));
-            }
-        }
+    private static Set<String> slugs(Set<Installation> installations) {
+        return installations.stream().map(Installation::pluginSlug).collect(Collectors.toUnmodifiableSet());
     }
 
     private static void respond(StaplerResponse2 rsp, int status, String message) throws IOException {
