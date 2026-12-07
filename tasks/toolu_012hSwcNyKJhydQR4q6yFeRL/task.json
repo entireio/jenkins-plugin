@@ -1,0 +1,21 @@
+{
+  "tool_use_id": "toolu_012hSwcNyKJhydQR4q6yFeRL",
+  "agent_id": "a6dadcfcf267760e0",
+  "task_description": "Cache webhook credential lookup",
+  "files": [
+    "src/main/java/io/jenkins/plugins/entire/webhook/ConfiguredInstallations.java",
+    "src/main/java/io/jenkins/plugins/entire/webhook/DeliveryVerifier.java",
+    "src/test/java/io/jenkins/plugins/entire/webhook/ConfiguredInstallationsRestartTest.java",
+    "src/test/java/io/jenkins/plugins/entire/webhook/ConfiguredInstallationsTest.java",
+    "src/test/java/io/jenkins/plugins/entire/webhook/EntireWebhookActionTest.java"
+  ],
+  "token_usage": {
+    "input_tokens": 116,
+    "cache_creation_tokens": 183784,
+    "cache_read_tokens": 7917729,
+    "output_tokens": 70479,
+    "api_call_count": 57
+  },
+  "started_at": "2026-12-08T10:14:23.657592+11:00",
+  "completed_at": "2026-12-08T10:36:59.475019+11:00"
+}
