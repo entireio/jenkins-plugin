@@ -1,0 +1,52 @@
+{
+  "cli_version": "0.13.6",
+  "checkpoint_id": "01M997RZZMRCQHRZBBA91JH3AM",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 12,
+  "files_touched": [
+    "README.md",
+    "src/main/java/io/jenkins/plugins/entire/EntirePluginCredentials.java",
+    "src/main/java/io/jenkins/plugins/entire/connect/ConnectPage.java",
+    "src/main/java/io/jenkins/plugins/entire/connect/ConnectedPage.java",
+    "src/main/java/io/jenkins/plugins/entire/connect/EntireConnectAction.java",
+    "src/main/java/io/jenkins/plugins/entire/connect/ReceiptVerifier.java",
+    "src/main/resources/io/jenkins/plugins/entire/EntirePluginCredentials/credentials.jelly",
+    "src/main/resources/io/jenkins/plugins/entire/connect/ConnectPage/index.jelly",
+    "src/main/resources/io/jenkins/plugins/entire/connect/ConnectPage/paste.jelly",
+    "src/main/resources/io/jenkins/plugins/entire/connect/ConnectedPage/index.jelly",
+    "src/test/java/io/jenkins/plugins/entire/EntirePluginCredentialsTest.java",
+    "src/test/java/io/jenkins/plugins/entire/connect/EntireConnectActionTest.java",
+    "src/test/java/io/jenkins/plugins/entire/connect/ReceiptVerifierTest.java"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 198,
+    "cache_creation_tokens": 367737,
+    "cache_read_tokens": 11809137,
+    "output_tokens": 72902,
+    "api_call_count": 85
+  },
+  "redaction": {
+    "replacements": 4,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

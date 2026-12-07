@@ -1,0 +1,68 @@
+We've been building out the templated plugin installation path.  Can you start the local jenkins server
+
+---
+
+The flow is somewhat simpler than before, which is good.
+
+Take a look at these pages:
+- /Users/patleamon/Library/Containers/cc.ffitch.shottr/Data/tmp/cc.ffitch.shottr/SCR-20261207-ooqf.png
+- /Users/patleamon/Library/Containers/cc.ffitch.shottr/Data/tmp/cc.ffitch.shottr/SCR-20261207-onjz.png
+
+How can we simplify these pages?  What is there that doesn't need to be?
+
+---
+
+[Image #1] [Image #2]
+
+---
+
+The receipt already includes a project_name and forge fields that could be used in the ID/description.
+
+---
+
+project is deprecated.  project_id is stable, but a ULID.
+
+---
+
+So are you in favour of creating the credential after the flow, or not?
+
+---
+
+go ahead with all of it
+
+---
+
+Are we still storing the private key securely if we don't create the credential until after the entire.com receipt?
+
+---
+
+yes, restart it
+
+---
+
+[Image #3] [Image #4]
+
+These are the udpated screenshots.
+
+We need some space between the "Connect to Entire" and "Connect existing credential again" heading.
+
+The "connected" page is a bit of a dogs breakfast:
+- Lets call out clearly "We created a credential named entire-XXX"
+- The "manage it in entire" link maybe should live on the edit credential page, and not here?
+- The two calls to action don't seem equivalent.  Based on this I would always create an Org folder?
+
+---
+
+[Image #5] - got an error on a new entire credential
+
+---
+
+Should we just have a "Create Multibranch Pipeline" alongside the "Create Organisation Folder"?  Both are valid next steps?
+
+---
+
+I think it's fine to leave the long repo lists as is.  People can still manually create the multibranch pipeline, correct?
+
+---
+
+stop the server, looks good, commit
