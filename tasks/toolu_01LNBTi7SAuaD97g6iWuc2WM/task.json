@@ -1,0 +1,14 @@
+{
+  "tool_use_id": "toolu_01LNBTi7SAuaD97g6iWuc2WM",
+  "agent_id": "a97558b93e4d3cbe4",
+  "task_description": "Speed up webhook tests",
+  "token_usage": {
+    "input_tokens": 118,
+    "cache_creation_tokens": 153085,
+    "cache_read_tokens": 6312853,
+    "output_tokens": 38921,
+    "api_call_count": 58
+  },
+  "started_at": "2026-12-08T10:05:37.902137+11:00",
+  "completed_at": "2026-12-08T10:21:37.987242+11:00"
+}
