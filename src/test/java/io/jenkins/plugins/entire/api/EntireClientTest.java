@@ -118,6 +118,65 @@ class EntireClientTest {
     }
 
     @Test
+    void listsRepositoriesAcrossPages() throws Exception {
+        List<String> queries = new ArrayList<>();
+        server.createContext(BASE + "/repositories", exchange -> {
+            String query = exchange.getRequestURI().getRawQuery();
+            queries.add(query);
+            send(
+                    exchange,
+                    200,
+                    query.contains("cursor=")
+                            ? "{\"repositories\": [{\"id\": \"repo_2\"}]}"
+                            : "{\"repositories\": [{\"id\": \"repo_1\"}], \"next_cursor\": \"c 2\"}");
+        });
+
+        List<Repository> repositories = client.listRepositories();
+
+        assertThat(repositories.stream().map(Repository::id).toList(), is(List.of("repo_1", "repo_2")));
+        assertThat(queries, is(List.of("per_page=100", "per_page=100&cursor=c%202")));
+    }
+
+    @Test
+    void restartsTheRepositoryListingWhenTheInstallationChanges() throws Exception {
+        List<String> queries = new ArrayList<>();
+        server.createContext(BASE + "/repositories", exchange -> {
+            String query = exchange.getRequestURI().getRawQuery();
+            queries.add(query);
+            if (query.contains("cursor=")) {
+                if (queries.size() == 2) {
+                    send(exchange, 409, "{\"code\": \"conflict\"}");
+                } else {
+                    send(exchange, 200, "{\"repositories\": [{\"id\": \"repo_2\"}]}");
+                }
+            } else {
+                send(exchange, 200, "{\"repositories\": [{\"id\": \"repo_1\"}], \"next_cursor\": \"c2\"}");
+            }
+        });
+
+        List<Repository> repositories = client.listRepositories();
+
+        assertThat(repositories.stream().map(Repository::id).toList(), is(List.of("repo_1", "repo_2")));
+        assertThat(
+                queries,
+                is(List.of("per_page=100", "per_page=100&cursor=c2", "per_page=100", "per_page=100&cursor=c2")));
+    }
+
+    @Test
+    void givesUpListingRepositoriesAfterRepeatedConflicts() {
+        List<String> queries = new ArrayList<>();
+        server.createContext(BASE + "/repositories", exchange -> {
+            queries.add(exchange.getRequestURI().getRawQuery());
+            send(exchange, 409, "{\"code\": \"conflict\"}");
+        });
+
+        EntireApiException e = assertThrows(EntireApiException.class, () -> client.listRepositories());
+
+        assertThat(e.getStatus(), is(409));
+        assertThat(queries, hasSize(3));
+    }
+
+    @Test
     void mintsARepositoryScopedToken() throws Exception {
         respond(BASE + "/access-tokens", 201, token("2026-11-27T00:45:00Z"));
 

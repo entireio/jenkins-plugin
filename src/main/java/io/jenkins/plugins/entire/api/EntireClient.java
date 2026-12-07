@@ -28,6 +28,7 @@ public final class EntireClient {
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
     private static final Duration REFRESH_BEFORE_EXPIRY = Duration.ofMinutes(5);
     private static final Duration SHORT_LIFETIME = Duration.ofMinutes(10);
+    private static final int REPOSITORY_LISTING_ATTEMPTS = 3;
 
     private final URI core;
     private final String slug;
@@ -52,19 +53,39 @@ public final class EntireClient {
 
     /** The repositories the installation covers. Re-list rather than cache: customers change the selection. */
     public List<Repository> listRepositories() throws IOException, InterruptedException {
-        JSONObject body =
-                send(HttpRequest.newBuilder(installationUri("repositories")).GET());
-        List<Repository> repositories = new ArrayList<>();
-        for (Object element : body.optJSONArray("repositories")) {
-            JSONObject repository = (JSONObject) element;
-            repositories.add(new Repository(
-                    Json.string(repository, "id"),
-                    Json.string(repository, "full_name"),
-                    Json.string(repository, "path"),
-                    Json.string(repository, "clone_url"),
-                    Json.string(repository, "entire_clone_url"),
-                    primaryApiBaseUrl(repository.optJSONArray("placements"))));
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return listRepositoryPages();
+            } catch (EntireApiException e) {
+                if (e.getStatus() != 409 || attempt == REPOSITORY_LISTING_ATTEMPTS) {
+                    throw e;
+                }
+            }
         }
+    }
+
+    private List<Repository> listRepositoryPages() throws IOException, InterruptedException {
+        List<Repository> repositories = new ArrayList<>();
+        String cursor = null;
+        do {
+            String query = "per_page=100" + (cursor != null ? "&cursor=" + encode(cursor) : "");
+            JSONObject body = send(HttpRequest.newBuilder(URI.create(installationUri("repositories") + "?" + query))
+                    .GET());
+            JSONArray items = body.optJSONArray("repositories");
+            if (items != null) {
+                for (Object element : items) {
+                    JSONObject repository = (JSONObject) element;
+                    repositories.add(new Repository(
+                            Json.string(repository, "id"),
+                            Json.string(repository, "full_name"),
+                            Json.string(repository, "path"),
+                            Json.string(repository, "clone_url"),
+                            Json.string(repository, "entire_clone_url"),
+                            primaryApiBaseUrl(repository.optJSONArray("placements"))));
+                }
+            }
+            cursor = Json.string(body, "next_cursor");
+        } while (cursor != null && !cursor.isEmpty());
         return repositories;
     }
 
