@@ -150,14 +150,12 @@ public class EntireSCMSource extends AbstractGitSCMSource {
     }
 
     private Repository resolveRepository(EntirePluginCredentials plugin) throws IOException, InterruptedException {
-        for (Repository candidate : plugin.client().listRepositories()) {
-            if (candidate.id().equals(repositoryId)) {
-                repository = candidate;
-                return candidate;
-            }
-        }
-        throw new IOException(
-                "Repository " + repositoryId + " is not in the Entire installation of credentials " + credentialsId);
+        Repository found = plugin.client()
+                .repository(repositoryId)
+                .orElseThrow(() -> new IOException("Repository " + repositoryId
+                        + " is not in the Entire installation of credentials " + credentialsId));
+        repository = found;
+        return found;
     }
 
     @Override

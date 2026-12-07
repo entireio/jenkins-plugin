@@ -32,7 +32,6 @@ import org.eclipse.jgit.treewalk.TreeWalk;
 /** A fake Entire Core and repository API serving {@link SampleRepository} instances. */
 final class FakeEntire implements AutoCloseable {
     static final String CREDENTIALS_ID = "entire";
-    static final String TOKEN = "tok_1";
     private static final String INSTALLATION = "/api/v1/plugins/jenkins-acme/installations/ins_01ABC/";
 
     private final HttpServer server;
@@ -52,6 +51,10 @@ final class FakeEntire implements AutoCloseable {
         server.createContext("/api/v1/repos/", this::repositoryApi);
         server.createContext("/api/v1/git/repos/", this::repositoryApi);
         server.start();
+    }
+
+    static String token(String repositoryId) {
+        return "tok_" + repositoryId;
     }
 
     void add(String id, String fullName, SampleRepository repository) {
@@ -85,20 +88,26 @@ final class FakeEntire implements AutoCloseable {
     }
 
     private void repositories(HttpExchange exchange) throws IOException {
+        String authorization = exchange.getRequestHeaders().getFirst("Authorization");
         JSONArray list = new JSONArray();
         synchronized (repositories) {
-            repositories.forEach((id, entry) -> list.add(new JSONObject()
-                    .element("id", id)
-                    .element("full_name", entry.fullName())
-                    .element("path", "/et/" + entry.fullName())
-                    .element("clone_url", entry.repository().dir.getAbsolutePath())
-                    .element(
-                            "placements",
-                            new JSONArray()
-                                    .element(new JSONObject()
-                                            .element("region", "local")
-                                            .element("role", "processing_primary")
-                                            .element("api_base_url", base)))));
+            repositories.forEach((id, entry) -> {
+                if (authorization.startsWith("Bearer tok_") && !authorization.equals("Bearer " + token(id))) {
+                    return;
+                }
+                list.add(new JSONObject()
+                        .element("id", id)
+                        .element("full_name", entry.fullName())
+                        .element("path", "/et/" + entry.fullName())
+                        .element("clone_url", entry.repository().dir.getAbsolutePath())
+                        .element(
+                                "placements",
+                                new JSONArray()
+                                        .element(new JSONObject()
+                                                .element("region", "local")
+                                                .element("role", "processing_primary")
+                                                .element("api_base_url", base))));
+            });
         }
         send(exchange, 200, new JSONObject().element("repositories", list).toString());
     }
@@ -106,12 +115,13 @@ final class FakeEntire implements AutoCloseable {
     private void mint(HttpExchange exchange) throws IOException {
         JSONObject request =
                 JSONObject.fromObject(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-        mints.add(request.getString("repository_id") + " " + request.getJSONObject("permissions"));
+        String repositoryId = request.getString("repository_id");
+        mints.add(repositoryId + " " + request.getJSONObject("permissions"));
         send(
                 exchange,
                 201,
                 new JSONObject()
-                        .element("token", TOKEN)
+                        .element("token", token(repositoryId))
                         .element("username", "x-access-token")
                         .element("expires_at", Instant.now().plus(tokenLifetime).toString())
                         .element("permissions", request.getJSONObject("permissions"))
@@ -119,14 +129,14 @@ final class FakeEntire implements AutoCloseable {
     }
 
     private void repositoryApi(HttpExchange exchange) throws IOException {
-        if (!("Bearer " + TOKEN).equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
-            send(exchange, 401, "{\"code\": \"unauthorized\"}");
-            return;
-        }
         String[] parts = exchange.getRequestURI()
                 .getPath()
                 .substring(exchange.getHttpContext().getPath().length())
                 .split("/");
+        if (!("Bearer " + token(parts[0])).equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+            send(exchange, 401, "{\"code\": \"unauthorized\"}");
+            return;
+        }
         Entry entry = parts.length == 2 ? repositories.get(parts[0]) : null;
         if (entry == null) {
             send(exchange, 404, "{\"code\": \"not_found\"}");

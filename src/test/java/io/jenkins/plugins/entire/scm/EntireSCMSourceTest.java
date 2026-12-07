@@ -205,7 +205,7 @@ class EntireSCMSourceTest {
                 FakeEntire.CREDENTIALS_ID, StandardUsernamePasswordCredentials.class, change);
         assertThat(checkout, instanceOf(EntireRepositoryCredentials.class));
         assertThat(checkout.getUsername(), is("x-access-token"));
-        assertThat(checkout.getPassword().getPlainText(), is(FakeEntire.TOKEN));
+        assertThat(checkout.getPassword().getPlainText(), is(FakeEntire.token("repo_1")));
     }
 
     @Test

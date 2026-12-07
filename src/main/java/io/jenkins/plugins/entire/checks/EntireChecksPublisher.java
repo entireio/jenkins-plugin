@@ -85,9 +85,7 @@ final class EntireChecksPublisher extends ChecksPublisher {
     }
 
     private Repository repository(EntireClient client) throws IOException, InterruptedException {
-        return client.listRepositories().stream()
-                .filter(repository -> repository.id().equals(target.repositoryId()))
-                .findFirst()
+        return client.repository(target.repositoryId())
                 .orElseThrow(
                         () -> new IOException("the installation does not cover repository " + target.repositoryId()));
     }

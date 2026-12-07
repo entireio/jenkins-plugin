@@ -177,6 +177,50 @@ class EntireClientTest {
     }
 
     @Test
+    void looksUpOneRepositoryWithATokenScopedToIt() throws Exception {
+        respond(BASE + "/access-tokens", 201, token("2026-11-27T00:45:00Z"));
+        List<String> listings = new ArrayList<>();
+        server.createContext(BASE + "/repositories", exchange -> {
+            listings.add(exchange.getRequestURI().getRawQuery() + " "
+                    + exchange.getRequestHeaders().getFirst("Authorization"));
+            send(exchange, 200, """
+                    {"repositories": [{"id": "repo_01M3", "full_name": "acme/api",
+                      "placements": [{"role": "processing_primary", "api_base_url": "https://api.example"}]}],
+                     "next_cursor": null}
+                    """);
+        });
+
+        Repository repository = client.repository("repo_01M3").orElseThrow();
+
+        assertThat(repository.fullName(), is("acme/api"));
+        assertThat(repository.apiBaseUrl(), is("https://api.example"));
+        assertThat(listings, is(List.of("null Bearer tok_1")));
+        JSONObject mint = JSONObject.fromObject(requests.get(0).body());
+        assertThat(mint.getString("repository_id"), is("repo_01M3"));
+        assertThat(mint.getJSONObject("permissions"), is(JSONObject.fromObject("{\"contents\": \"read\"}")));
+    }
+
+    @Test
+    void findsNoRepositoryTheInstallationDoesNotCover() throws Exception {
+        respond(
+                BASE + "/access-tokens",
+                404,
+                "{\"code\": \"not_found\", \"detail\": \"the repository is not part of this installation\"}");
+
+        assertThat(client.repository("repo_other").isPresent(), is(false));
+    }
+
+    @Test
+    void findsNoRepositoryThatLeftTheInstallationSinceItsTokenWasMinted() throws Exception {
+        respond(BASE + "/access-tokens", 201, token("2026-11-27T00:45:00Z"));
+        server.createContext(
+                BASE + "/repositories",
+                exchange -> send(exchange, 200, "{\"repositories\": [], \"next_cursor\": null}"));
+
+        assertThat(client.repository("repo_01M3").isPresent(), is(false));
+    }
+
+    @Test
     void mintsARepositoryScopedToken() throws Exception {
         respond(BASE + "/access-tokens", 201, token("2026-11-27T00:45:00Z"));
 

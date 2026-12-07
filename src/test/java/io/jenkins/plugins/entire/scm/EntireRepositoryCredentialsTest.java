@@ -46,7 +46,7 @@ class EntireRepositoryCredentialsTest {
 
         assertThat(credentials.getId(), is(FakeEntire.CREDENTIALS_ID));
         assertThat(credentials.getUsername(), is("x-access-token"));
-        assertThat(credentials.getPassword().getPlainText(), is(FakeEntire.TOKEN));
+        assertThat(credentials.getPassword().getPlainText(), is(FakeEntire.token("repo_1")));
         assertThat(entire.mints, is(List.of("repo_1 {\"contents\":\"read\"}")));
     }
 
@@ -66,7 +66,7 @@ class EntireRepositoryCredentialsTest {
         StandardUsernamePasswordCredentials onAgent = (StandardUsernamePasswordCredentials)
                 new ObjectInputStream(new ByteArrayInputStream(serialized)).readObject();
         assertThat(onAgent.getUsername(), is("x-access-token"));
-        assertThat(onAgent.getPassword().getPlainText(), is(FakeEntire.TOKEN));
+        assertThat(onAgent.getPassword().getPlainText(), is(FakeEntire.token("repo_1")));
         assertThat(entire.mints.size(), is(1));
     }
 

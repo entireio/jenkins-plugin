@@ -71,21 +71,49 @@ public final class EntireClient {
             String query = "per_page=100" + (cursor != null ? "&cursor=" + encode(cursor) : "");
             JSONObject body = send(HttpRequest.newBuilder(URI.create(installationUri("repositories") + "?" + query))
                     .GET());
-            JSONArray items = body.optJSONArray("repositories");
-            if (items != null) {
-                for (Object element : items) {
-                    JSONObject repository = (JSONObject) element;
-                    repositories.add(new Repository(
-                            Json.string(repository, "id"),
-                            Json.string(repository, "full_name"),
-                            Json.string(repository, "path"),
-                            Json.string(repository, "clone_url"),
-                            Json.string(repository, "entire_clone_url"),
-                            primaryApiBaseUrl(repository.optJSONArray("placements"))));
-                }
-            }
+            repositories.addAll(repositories(body));
             cursor = Json.string(body, "next_cursor");
         } while (cursor != null && !cursor.isEmpty());
+        return repositories;
+    }
+
+    /**
+     * One repository, listed with a token scoped to it, which Entire answers with that repository alone.
+     *
+     * @return empty when the installation does not cover the repository
+     */
+    public Optional<Repository> repository(String repositoryId) throws IOException, InterruptedException {
+        AccessToken token;
+        try {
+            token = accessToken(repositoryId, Map.of("contents", "read"));
+        } catch (EntireApiException e) {
+            if (e.getStatus() == 404) {
+                return Optional.empty();
+            }
+            throw e;
+        }
+        JSONObject body =
+                send(HttpRequest.newBuilder(installationUri("repositories")).GET(), token.token());
+        return repositories(body).stream()
+                .filter(repository -> repositoryId.equals(repository.id()))
+                .findFirst();
+    }
+
+    private static List<Repository> repositories(JSONObject body) {
+        List<Repository> repositories = new ArrayList<>();
+        JSONArray items = body.optJSONArray("repositories");
+        if (items != null) {
+            for (Object element : items) {
+                JSONObject repository = (JSONObject) element;
+                repositories.add(new Repository(
+                        Json.string(repository, "id"),
+                        Json.string(repository, "full_name"),
+                        Json.string(repository, "path"),
+                        Json.string(repository, "clone_url"),
+                        Json.string(repository, "entire_clone_url"),
+                        primaryApiBaseUrl(repository.optJSONArray("placements"))));
+            }
+        }
         return repositories;
     }
 
@@ -168,9 +196,13 @@ public final class EntireClient {
     }
 
     private JSONObject send(HttpRequest.Builder builder) throws IOException, InterruptedException {
+        return send(builder, PluginJwt.sign(key, core, slug, installationId, clock.instant()));
+    }
+
+    private JSONObject send(HttpRequest.Builder builder, String bearer) throws IOException, InterruptedException {
         HttpRequest request = builder.timeout(TIMEOUT)
                 .header("Accept", "application/json")
-                .header("Authorization", "Bearer " + PluginJwt.sign(key, core, slug, installationId, clock.instant()))
+                .header("Authorization", "Bearer " + bearer)
                 .build();
         HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() / 100 != 2) {

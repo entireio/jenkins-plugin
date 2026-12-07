@@ -2,6 +2,8 @@ package io.jenkins.plugins.entire.checks;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
@@ -61,6 +63,7 @@ class EntireChecksPublisherTest {
     private final List<Write> writes = new CopyOnWriteArrayList<>();
     private final List<JSONObject> mints = new CopyOnWriteArrayList<>();
     private final AtomicInteger listings = new AtomicInteger();
+    private final List<String> listingAuthorizations = new CopyOnWriteArrayList<>();
     private final Queue<Response> responses = new ConcurrentLinkedQueue<>();
     private volatile Response defaultResponse = new Response(200, null, "{\"check_suite\": {}, \"results\": []}");
     private JenkinsRule r;
@@ -85,6 +88,7 @@ class EntireChecksPublisherTest {
         String origin = "http://127.0.0.1:" + server.getAddress().getPort();
         server.createContext(BASE + "/repositories", exchange -> {
             listings.incrementAndGet();
+            listingAuthorizations.add(exchange.getRequestHeaders().getFirst("Authorization"));
             send(exchange, new Response(200, null, """
                     {"repositories": [{"id": "repo_01M3", "full_name": "acme/api",
                       "placements": [{"role": "processing_primary", "api_base_url": "%s"}]}],
@@ -155,9 +159,13 @@ class EntireChecksPublisherTest {
         assertThat(status.run().getString("external_id"), is("covered-pipeline#1/jenkins"));
         assertThat(find("jenkins", "queued").orElseThrow().suite().getString("external_id"), is("covered-pipeline#1"));
         assertThat(
-                mints.get(0),
-                is(JSONObject.fromObject(
-                        "{\"repository_id\": \"repo_01M3\", \"permissions\": {\"checks\": \"write\"}}")));
+                mints,
+                hasItems(
+                        JSONObject.fromObject(
+                                "{\"repository_id\": \"repo_01M3\", \"permissions\": {\"contents\": \"read\"}}"),
+                        JSONObject.fromObject(
+                                "{\"repository_id\": \"repo_01M3\", \"permissions\": {\"checks\": \"write\"}}")));
+        assertThat(listingAuthorizations, everyItem(is("Bearer tok_checks")));
     }
 
     @Test

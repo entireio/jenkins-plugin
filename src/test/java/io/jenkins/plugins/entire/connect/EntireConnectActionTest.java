@@ -122,6 +122,15 @@ class EntireConnectActionTest {
             token = JSONObject.fromObject(body).optString("connect_token", null);
             responseHeaders.forEach(exchange.getResponseHeaders()::set);
             send(exchange, status, "application/json", response);
+        } else if (path.endsWith("/installations/" + INSTALLATION + "/access-tokens")) {
+            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if ("repo_1".equals(JSONObject.fromObject(body).optString("repository_id"))) {
+                send(exchange, 201, "application/json", """
+                        {"token": "tok_1", "username": "x-access-token", "expires_at": "2099-01-01T00:00:00Z"}
+                        """);
+            } else {
+                send(exchange, 404, "application/problem+json", "{\"code\": \"not_found\"}");
+            }
         } else if (path.endsWith("/installations/" + INSTALLATION + "/repositories")) {
             send(
                     exchange,

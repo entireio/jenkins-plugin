@@ -368,10 +368,14 @@ public class EntireConnectAction implements RootAction {
             throw new Failure("Multibranch Pipelines need the Pipeline: Multibranch plugin.");
         }
         EntirePluginCredentials credentials = requireEntireCredentials(place, Util.fixEmptyAndTrim(credential));
-        Repository chosen = credentials.client().listRepositories().stream()
-                .filter(r -> r.id().equals(repository))
-                .findFirst()
-                .orElseThrow(() -> new Failure("Entire gives Jenkins no repository " + repository + "."));
+        String repositoryId = Util.fixEmptyAndTrim(repository);
+        if (repositoryId == null) {
+            throw new Failure("Choose a repository.");
+        }
+        Repository chosen = credentials
+                .client()
+                .repository(repositoryId)
+                .orElseThrow(() -> new Failure("Entire gives Jenkins no repository " + repositoryId + "."));
         String base = chosen.fullName() == null
                 ? chosen.id()
                 : chosen.fullName().substring(chosen.fullName().lastIndexOf('/') + 1);
