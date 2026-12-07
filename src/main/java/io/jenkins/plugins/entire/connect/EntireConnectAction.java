@@ -22,15 +22,19 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.io.Serializable;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import jenkins.model.Jenkins;
 import jenkins.util.SystemProperties;
 import org.kohsuke.stapler.HttpResponse;
@@ -54,6 +58,7 @@ public class EntireConnectAction implements RootAction {
     static final String DEFAULT_WEB_APP = "https://entire.com";
     static final String DEFAULT_TEMPLATE = "jenkins";
     static final String DEFAULT_TRUSTED_CORE_DOMAIN = "auth.entire.io";
+    private static final Logger LOGGER = Logger.getLogger(EntireConnectAction.class.getName());
 
     // A connect link lasts 10 minutes and its receipt 5 more.
     private static final Duration PENDING_LIFETIME = Duration.ofMinutes(20);
@@ -68,7 +73,16 @@ public class EntireConnectAction implements RootAction {
     volatile Predicate<String> trustedCore = EntireConnectAction::isTrustedCore;
     volatile ReceiptVerifier.Keys keys = new IssuerKeys(ProxyConfiguration::newHttpClient, clock)::key;
 
-    record Pending(String context, String credentialId, Instant expiresAt) implements Serializable {}
+    record Pending(String context, String credentialId, String connectUrl, Instant connectBefore, Instant expiresAt)
+            implements Serializable {
+        boolean isFor(String context, String credentialId) {
+            return this.context.equals(context) && this.credentialId.equals(credentialId);
+        }
+
+        Pending withoutConnectUrl() {
+            return new Pending(context, credentialId, null, connectBefore, expiresAt);
+        }
+    }
 
     private record PendingKey(Ed25519KeyPair keyPair, Instant expiresAt) {}
 
@@ -116,7 +130,8 @@ public class EntireConnectAction implements RootAction {
             @QueryParameter String credential)
             throws IOException, ServletException {
         Target target = target(context, credential);
-        req.getView(new ConnectPage(target, template()), "index.jelly").forward(req, rsp);
+        req.getView(new ConnectPage(target, template(), prepared(req, target)), "index.jelly")
+                .forward(req, rsp);
     }
 
     @RequirePOST
@@ -124,7 +139,8 @@ public class EntireConnectAction implements RootAction {
             StaplerRequest2 req,
             @QueryParameter String context,
             @QueryParameter String credential,
-            @QueryParameter boolean webhooks) {
+            @QueryParameter boolean webhooks)
+            throws InterruptedException {
         Target target = target(context, credential);
         ConnectPage.BaseUrl base = ConnectPage.BaseUrl.configured();
         if (base.getProblem() != null) {
@@ -145,11 +161,27 @@ public class EntireConnectAction implements RootAction {
         String state = Jws.base64Url(bytes);
         Instant now = clock.instant();
         Ed25519KeyPair keyPair = Ed25519KeyPair.generate();
-        pendingKeys.put(state, new PendingKey(keyPair, now.plus(PENDING_LIFETIME)));
-        pending.put(state, new Pending(target.context(), target.credentials().getId(), now.plus(PENDING_LIFETIME)));
         String link = ConnectLink.sign(keyPair, template(), base.getUrl(), webhooks && base.isHttps(), state, now);
-        return HttpResponses.redirectTo(
-                webApp() + "/plugin-templates/" + encode(template()) + "/connect?connect_token=" + encode(link));
+        URI connect;
+        try {
+            connect = ConnectHandles.create(webApp(), template(), link);
+        } catch (ConnectHandles.RejectedException e) {
+            throw new Failure("Entire did not start the connection. " + e.getMessage());
+        } catch (IOException e) {
+            LOGGER.log(Level.WARNING, "Could not start a connection with Entire at " + webApp(), e);
+            throw new Failure("Could not start the connection with Entire at " + webApp() + ". See the Jenkins log.");
+        }
+        pendingKeys.put(state, new PendingKey(keyPair, now.plus(PENDING_LIFETIME)));
+        pending.put(
+                state,
+                new Pending(
+                        target.context(),
+                        target.credentials().getId(),
+                        connect.toString(),
+                        ConnectLink.expiresAt(now),
+                        now.plus(PENDING_LIFETIME)));
+        return HttpResponses.redirectViaContextPath(
+                "/" + pagePath(target.context(), target.credentials().getId()));
     }
 
     public HttpResponse doCallback(
@@ -174,7 +206,7 @@ public class EntireConnectAction implements RootAction {
         if (!verified.state().equals(state)) {
             throw new Failure("The connection code belongs to a different connection.");
         }
-        return complete(started, verified);
+        return complete(req, started, verified);
     }
 
     @RequirePOST
@@ -195,7 +227,7 @@ public class EntireConnectAction implements RootAction {
                 || !started.pending().credentialId().equals(target.credentials().getId())) {
             throw new Failure("The connection code belongs to a different credential.");
         }
-        return complete(started, verified);
+        return complete(req, started, verified);
     }
 
     private ReceiptVerifier.Receipt verify(String receipt) throws InterruptedException {
@@ -206,7 +238,8 @@ public class EntireConnectAction implements RootAction {
         }
     }
 
-    private HttpResponse complete(Started started, ReceiptVerifier.Receipt receipt) throws IOException {
+    private HttpResponse complete(StaplerRequest2 req, Started started, ReceiptVerifier.Receipt receipt)
+            throws IOException {
         Pending pending = started.pending();
         Target target = target(pending.context(), pending.credentialId());
         EntirePluginCredentials current = target.credentials();
@@ -215,6 +248,9 @@ public class EntireConnectAction implements RootAction {
         if (!target.store().updateCredentials(target.domain(), current, connected)) {
             throw new Failure("The credential changed while connecting. Start again.");
         }
+        pending(req)
+                .replaceAll(
+                        (state, p) -> p.isFor(pending.context(), pending.credentialId()) ? p.withoutConnectUrl() : p);
         return HttpResponses.redirectViaContextPath("/" + pagePath(pending.context(), pending.credentialId()));
     }
 
@@ -285,6 +321,17 @@ public class EntireConnectAction implements RootAction {
         Map<String, Pending> created = new ConcurrentHashMap<>();
         session.setAttribute(PENDING_ATTRIBUTE, created);
         return created;
+    }
+
+    private String prepared(StaplerRequest2 req, Target target) {
+        Instant now = clock.instant();
+        return pending(req).values().stream()
+                .filter(p -> p.isFor(target.context(), target.credentials().getId())
+                        && p.connectUrl() != null
+                        && now.isBefore(p.connectBefore()))
+                .max(Comparator.comparing(Pending::connectBefore))
+                .map(Pending::connectUrl)
+                .orElse(null);
     }
 
     private Started take(StaplerRequest2 req, String state) {

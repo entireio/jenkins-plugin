@@ -15,13 +15,15 @@ import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.CredentialsStore;
 import com.cloudbees.plugins.credentials.SystemCredentialsProvider;
 import com.cloudbees.plugins.credentials.domains.Domain;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
 import hudson.ExtensionList;
 import io.jenkins.plugins.entire.Ed25519KeyPair;
 import io.jenkins.plugins.entire.EntirePluginCredentials;
 import io.jenkins.plugins.entire.api.Jws;
-import java.net.URI;
+import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URL;
-import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
@@ -30,6 +32,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import jenkins.model.Jenkins;
 import jenkins.model.JenkinsLocationConfiguration;
 import net.sf.json.JSONObject;
@@ -41,6 +44,7 @@ import org.htmlunit.html.HtmlForm;
 import org.htmlunit.html.HtmlInput;
 import org.htmlunit.html.HtmlPage;
 import org.htmlunit.util.NameValuePair;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.JenkinsRule;
@@ -52,10 +56,18 @@ class EntireConnectActionTest {
     private static final String PAGE = "entire-connect/?context=&credential=entire";
     private static final String SLUG = ReceiptVerifierTest.SLUG;
     private static final String INSTALLATION = "ins_01ABC";
+    private static final String CONNECT_URL =
+            "https://entire.io/plugin-templates/jenkins/connect?connect_handle=3f1c9a52-7d0e-4b8a-9c61-2e5b8f0d4a17";
 
     private JenkinsRule r;
     private KeyPair core;
     private Ed25519KeyPair pair;
+    private HttpServer entire;
+    private volatile int status;
+    private volatile String response;
+    private volatile Map<String, String> responseHeaders;
+    private volatile String received;
+    private volatile String token;
 
     @BeforeEach
     void setUp(JenkinsRule r) throws Exception {
@@ -70,6 +82,38 @@ class EntireConnectActionTest {
         pair = Ed25519KeyPair.generate();
         SystemCredentialsProvider.getInstance().getCredentials().add(credentials("entire", pair));
         SystemCredentialsProvider.getInstance().save();
+
+        status = 201;
+        response = new JSONObject()
+                .element("connect_handle", "3f1c9a52-7d0e-4b8a-9c61-2e5b8f0d4a17")
+                .element("connect_url", CONNECT_URL)
+                .toString();
+        responseHeaders = Map.of();
+        entire = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        entire.createContext("/", this::handle);
+        entire.start();
+        System.setProperty(
+                EntireConnectAction.WEB_APP_PROPERTY,
+                "http://127.0.0.1:" + entire.getAddress().getPort() + "/");
+    }
+
+    @AfterEach
+    void tearDown() {
+        System.clearProperty(EntireConnectAction.WEB_APP_PROPERTY);
+        entire.stop(0);
+    }
+
+    private void handle(HttpExchange exchange) throws IOException {
+        String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+        received = exchange.getRequestMethod() + " " + exchange.getRequestURI().getRawPath() + " " + contentType;
+        String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        token = JSONObject.fromObject(body).optString("connect_token", null);
+        byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        responseHeaders.forEach(exchange.getResponseHeaders()::set);
+        exchange.sendResponseHeaders(status, bytes.length);
+        exchange.getResponseBody().write(bytes);
+        exchange.close();
     }
 
     @Test
@@ -88,12 +132,15 @@ class EntireConnectActionTest {
     void connectSendsTheAdministratorToEntireWithALinkSignedByANewKey() throws Exception {
         try (JenkinsRule.WebClient wc = webClient()) {
             HtmlPage page = wc.goTo(PAGE);
-            assertThat(page.getFormByName("entire-connect").getAttribute("target"), is("_self"));
+            assertThat(page.getElementById("entire-continue"), nullValue());
 
-            String location = start(wc, page, true);
+            HtmlPage prepared = prepare(wc, page, true);
 
-            assertThat(location, startsWith("https://entire.com/plugin-templates/jenkins/connect?connect_token="));
-            String[] link = link(location).split("\\.");
+            DomElement connect = prepared.getElementById("entire-continue");
+            assertThat(connect.getAttribute("href"), is(CONNECT_URL));
+            assertThat(connect.getAttribute("target"), is("_self"));
+            String[] link = token.split("\\.");
+            assertThat(received, is("POST /api/v1/plugin-templates/jenkins/connect/handles application/json"));
             JSONObject claims = json(link[1]);
             assertThat(claims.getString("template"), is("jenkins"));
             assertThat(claims.getString("base_url"), is("https://jenkins.example.com/ci"));
@@ -104,15 +151,46 @@ class EntireConnectActionTest {
     }
 
     @Test
+    void showsWhyEntireDidNotStartTheConnection() throws Exception {
+        try (JenkinsRule.WebClient wc = webClient()) {
+            HtmlPage page = wc.goTo(PAGE);
+
+            status = 400;
+            response = "{\"error\": \"connect_token is not a JWT\"}";
+            assertThat(startFailure(wc, page), containsString("HTTP 400: connect_token is not a JWT."));
+
+            status = 429;
+            response = "{\"error\": \"Too many connect requests.\"}";
+            responseHeaders = Map.of("Retry-After", "60");
+            assertThat(
+                    startFailure(wc, page),
+                    containsString("HTTP 429: Too many connect requests. Try again in 60 seconds."));
+
+            status = 503;
+            response = "<html>Service Unavailable</html>";
+            responseHeaders = Map.of();
+            assertThat(startFailure(wc, page), containsString("Entire answered HTTP 503."));
+
+            status = 201;
+            response = "{\"connect_url\": \"javascript:alert(1)\"}";
+            assertThat(startFailure(wc, page), containsString("Could not start the connection with Entire"));
+
+            entire.stop(0);
+            assertThat(startFailure(wc, page), containsString("Could not start the connection with Entire"));
+        }
+    }
+
+    @Test
     void theCallbackStoresTheInstallationAndTheNewKeyFromTheReceiptOnce() throws Exception {
         String key;
         try (JenkinsRule.WebClient wc = webClient()) {
-            String location = start(wc, wc.goTo(PAGE), false);
-            String state = state(location);
-            key = key(location);
+            String link = start(wc, wc.goTo(PAGE), false);
+            String state = state(link);
+            key = key(link);
 
             HtmlPage connected = wc.goTo(callback(receipt(state), state));
             assertThat(connected.getElementById("entire-connection").getTextContent(), containsString(SLUG));
+            assertThat(connected.getElementById("entire-continue"), nullValue());
 
             assertThat(failure(wc, callback(receipt(state), state)), containsString("did not start in this browser"));
         }
@@ -180,10 +258,11 @@ class EntireConnectActionTest {
         JenkinsLocationConfiguration.get().setUrl("http://jenkins.corp:8080/");
         try (JenkinsRule.WebClient wc = webClient()) {
             HtmlPage page = wc.goTo(PAGE);
-            assertThat(page.getFormByName("entire-connect").getAttribute("target"), is("_blank"));
             assertThat(page.getElementById("entire-webhooks"), nullValue());
 
-            JSONObject claims = json(link(start(wc, page, true)).split("\\.")[1]);
+            HtmlPage prepared = prepare(wc, page, true);
+            assertThat(prepared.getElementById("entire-continue").getAttribute("target"), is("_blank"));
+            JSONObject claims = json(token.split("\\.")[1]);
             assertThat(claims.getString("base_url"), is("http://jenkins.corp:8080"));
             assertThat(claims.getBoolean("webhooks"), is(false));
 
@@ -248,8 +327,28 @@ class EntireConnectActionTest {
         return wc;
     }
 
-    /** Submits the connect form and returns where Jenkins redirects the browser. */
-    private static String start(JenkinsRule.WebClient wc, HtmlPage page, boolean webhooks) throws Exception {
+    /** Prepares a connection and returns the connect token Jenkins gave Entire. */
+    private String start(JenkinsRule.WebClient wc, HtmlPage page, boolean webhooks) throws Exception {
+        HtmlPage prepared = prepare(wc, page, webhooks);
+        assertThat(prepared.getElementById("entire-continue").getAttribute("href"), is(CONNECT_URL));
+        return token;
+    }
+
+    private HtmlPage prepare(JenkinsRule.WebClient wc, HtmlPage page, boolean webhooks) throws Exception {
+        Page response = submitConnect(wc, page, webhooks);
+        assertThat(response.getWebResponse().getStatusCode(), is(302));
+        String location = response.getWebResponse().getResponseHeaderValue("Location");
+        assertThat(location, startsWith(r.contextPath + "/entire-connect/?context="));
+        return wc.getPage(page.getFullyQualifiedUrl(location));
+    }
+
+    private static String startFailure(JenkinsRule.WebClient wc, HtmlPage page) throws Exception {
+        Page response = submitConnect(wc, page, true);
+        assertThat(response.getWebResponse().getStatusCode(), not(302));
+        return response.getWebResponse().getContentAsString();
+    }
+
+    private static Page submitConnect(JenkinsRule.WebClient wc, HtmlPage page, boolean webhooks) throws Exception {
         HtmlForm form = page.getFormByName("entire-connect");
         List<NameValuePair> params = hiddenFields(form);
         if (webhooks) {
@@ -258,9 +357,7 @@ class EntireConnectActionTest {
         wc.getOptions().setRedirectEnabled(false);
         wc.setThrowExceptionOnFailingStatusCode(false);
         try {
-            Page response = wc.getPage(post(page, form, params));
-            assertThat(response.getWebResponse().getStatusCode(), is(302));
-            return response.getWebResponse().getResponseHeaderValue("Location");
+            return wc.getPage(post(page, form, params));
         } finally {
             wc.getOptions().setRedirectEnabled(true);
             wc.setThrowExceptionOnFailingStatusCode(true);
@@ -293,17 +390,12 @@ class EntireConnectActionTest {
         }
     }
 
-    private static String link(String location) {
-        String query = URI.create(location).getRawQuery();
-        return URLDecoder.decode(query.substring("connect_token=".length()), StandardCharsets.UTF_8);
+    private static String key(String link) {
+        return json(link.split("\\.")[0]).getJSONObject("jwk").getString("x");
     }
 
-    private static String key(String location) {
-        return json(link(location).split("\\.")[0]).getJSONObject("jwk").getString("x");
-    }
-
-    private static String state(String location) {
-        return json(link(location).split("\\.")[1]).getString("state");
+    private static String state(String link) {
+        return json(link.split("\\.")[1]).getString("state");
     }
 
     private String receipt(String state) {

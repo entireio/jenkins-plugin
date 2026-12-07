@@ -13,11 +13,13 @@ public final class ConnectPage {
     private final EntireConnectAction.Target target;
     private final String template;
     private final BaseUrl baseUrl;
+    private final String connectUrl;
 
-    ConnectPage(EntireConnectAction.Target target, String template) {
+    ConnectPage(EntireConnectAction.Target target, String template, String connectUrl) {
         this.target = target;
         this.template = template;
         this.baseUrl = BaseUrl.configured();
+        this.connectUrl = connectUrl;
     }
 
     public EntirePluginCredentials getCredentials() {
@@ -38,6 +40,11 @@ public final class ConnectPage {
 
     public BaseUrl getBaseUrl() {
         return baseUrl;
+    }
+
+    /** @return where to send the browser for the connection prepared most recently, or {@code null} */
+    public String getConnectUrl() {
+        return connectUrl;
     }
 
     public boolean isConnected() {

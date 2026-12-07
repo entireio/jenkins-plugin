@@ -19,8 +19,7 @@
           <div class="jenkins-alert jenkins-alert-warning" id="entire-base-url-problem">${it.baseUrl.problem}</div>
         </j:when>
         <j:otherwise>
-          <form method="post" action="${rootURL}/entire-connect/start" name="entire-connect"
-                target="${it.baseUrl.redirect ? '_self' : '_blank'}">
+          <form method="post" action="${rootURL}/entire-connect/start" name="entire-connect">
             <input type="hidden" name="${h.getCrumbRequestField()}" value="${h.getCrumb(request2)}"/>
             <input type="hidden" name="context" value="${it.context}"/>
             <input type="hidden" name="credential" value="${it.credentials.id}"/>
@@ -44,13 +43,30 @@
                 </p>
               </j:otherwise>
             </j:choose>
-            <j:if test="${!it.baseUrl.redirect}">
-              <p class="jenkins-form-description">
-                ${%Entire opens in a new tab and shows a connection code. Paste it below.}
-              </p>
-            </j:if>
-            <button type="submit" class="jenkins-button jenkins-button--primary">${%Connect to Entire}</button>
+            <j:choose>
+              <j:when test="${it.connectUrl == null}">
+                <button type="submit" class="jenkins-button jenkins-button--primary">${%Prepare connection}</button>
+              </j:when>
+              <j:otherwise>
+                <button type="submit" class="jenkins-button">${%Prepare a new connection}</button>
+              </j:otherwise>
+            </j:choose>
           </form>
+
+          <j:if test="${it.connectUrl != null}">
+            <div id="entire-prepared">
+              <p>
+                ${%The connection is prepared. Continue to Entire within 10 minutes of preparing it.}
+              </p>
+              <j:if test="${!it.baseUrl.redirect}">
+                <p class="jenkins-form-description">
+                  ${%Entire opens in a new tab and shows a connection code. Paste it below.}
+                </p>
+              </j:if>
+              <a href="${it.connectUrl}" id="entire-continue" class="jenkins-button jenkins-button--primary"
+                 target="${it.baseUrl.redirect ? '_self' : '_blank'}" rel="noopener noreferrer">${%Connect to Entire}</a>
+            </div>
+          </j:if>
 
           <h2>${%Paste a connection code}</h2>
           <form method="post" action="${rootURL}/entire-connect/paste" name="entire-paste">

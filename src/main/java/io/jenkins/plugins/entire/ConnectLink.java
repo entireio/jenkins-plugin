@@ -16,6 +16,11 @@ public final class ConnectLink {
 
     private ConnectLink() {}
 
+    /** @return when a link signed at {@code now} expires */
+    public static Instant expiresAt(Instant now) {
+        return now.minus(BACKDATE).plus(LIFETIME);
+    }
+
     public static String sign(
             Ed25519KeyPair keyPair, String template, String baseUrl, boolean webhooks, String state, Instant now) {
         Instant issuedAt = now.minus(BACKDATE);
@@ -33,7 +38,7 @@ public final class ConnectLink {
                 .element("webhooks", webhooks)
                 .element("state", state)
                 .element("iat", issuedAt.getEpochSecond())
-                .element("exp", issuedAt.plus(LIFETIME).getEpochSecond())
+                .element("exp", expiresAt(now).getEpochSecond())
                 .element("jti", Jws.base64Url(jti));
         return Jws.signEd25519(keyPair.toPrivateKey(), header, claims);
     }
