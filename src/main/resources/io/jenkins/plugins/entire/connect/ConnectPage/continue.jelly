@@ -1,0 +1,12 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:st="jelly:stapler" xmlns:l="/lib/layout">
+  <l:layout title="${%Connect to Entire}" type="one-column">
+    <l:main-panel>
+      <l:app-bar title="${%Connect to Entire}"/>
+      <p>${%Taking you to Entire…}</p>
+      <a href="${it.connectUrl}" id="entire-continue" class="jenkins-button jenkins-button--primary"
+         rel="noopener noreferrer">${%Continue to Entire}</a>
+      <st:adjunct includes="io.jenkins.plugins.entire.connect.ConnectPage.go"/>
+    </l:main-panel>
+  </l:layout>
+</j:jelly>

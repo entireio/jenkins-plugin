@@ -1,0 +1,57 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:l="/lib/layout">
+  <l:layout title="${%Connected to Entire}" type="one-column">
+    <l:main-panel>
+      <l:app-bar title="${%Connected to Entire}"/>
+      <p id="entire-connection">
+        ${%Credential} <code>${it.credentials.id}</code> ${%in} ${it.location} ${%acts as plugin}
+        <code>${it.credentials.pluginSlug}</code>, ${%installation} <code>${it.credentials.installationId}</code>,
+        ${%through} <code>${it.credentials.coreUrl}</code>.
+      </p>
+      <j:choose>
+        <j:when test="${it.repositories == null}">
+          <div class="jenkins-alert jenkins-alert-warning" id="entire-repositories-problem">
+            ${%Jenkins could not list the installation's repositories:} ${it.problem}
+          </div>
+        </j:when>
+        <j:when test="${it.repositories.isEmpty()}">
+          <p id="entire-repositories">${%The installation covers no repositories yet. Add some to it in Entire.}</p>
+        </j:when>
+        <j:otherwise>
+          <div id="entire-repositories">
+            <p>${%Repositories in the installation} (${it.repositories.size()}):</p>
+            <ul>
+              <j:forEach var="repository" items="${it.shownRepositories}">
+                <li><code>${repository.fullName() != null ? repository.fullName() : repository.id()}</code></li>
+              </j:forEach>
+              <j:if test="${it.repositories.size() > it.shownRepositories.size()}">
+                <li>${%and} ${it.repositories.size() - it.shownRepositories.size()} ${%more}</li>
+              </j:if>
+            </ul>
+          </div>
+        </j:otherwise>
+      </j:choose>
+
+      <j:if test="${it.canCreateJobs}">
+        <h2>${%Build its repositories}</h2>
+        <form method="post" action="${rootURL}/entire-connect/createFolder" name="entire-create-folder">
+          <input type="hidden" name="${h.getCrumbRequestField()}" value="${h.getCrumb(request2)}"/>
+          <input type="hidden" name="context" value="${it.context}"/>
+          <input type="hidden" name="credential" value="${it.credentials.id}"/>
+          <p>
+            ${%An Organization Folder creates a Multibranch Pipeline for each repository with a Jenkinsfile, and keeps them in step with the installation.}
+          </p>
+          <div class="jenkins-form-item">
+            <label class="jenkins-form-label" for="entire-folder-name">${%Name}</label>
+            <input type="text" class="jenkins-input" id="entire-folder-name" name="name" value="${it.folderName}"/>
+          </div>
+          <button type="submit" class="jenkins-button jenkins-button--primary">${%Create Organization Folder}</button>
+        </form>
+        <p>
+          ${%Or} <a href="${rootURL}/${it.newItemPath}">${%create a Multibranch Pipeline}</a>
+          ${%for one repository: add an Entire branch source and pick the credential} <code>${it.credentials.id}</code>.
+        </p>
+      </j:if>
+    </l:main-panel>
+  </l:layout>
+</j:jelly>

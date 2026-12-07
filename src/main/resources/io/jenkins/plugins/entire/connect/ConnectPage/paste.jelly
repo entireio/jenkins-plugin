@@ -1,0 +1,15 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core">
+  <form method="post" action="${rootURL}/entire-connect/paste" name="entire-paste">
+    <input type="hidden" name="${h.getCrumbRequestField()}" value="${h.getCrumb(request2)}"/>
+    <input type="hidden" name="context" value="${it.context}"/>
+    <input type="hidden" name="credential" value="${it.credentialId}"/>
+    <p class="jenkins-form-description">
+      ${%When Entire shows a connection code instead of returning you here, paste it within 5 minutes.}
+    </p>
+    <p>
+      <textarea name="receipt" class="jenkins-input" rows="4"/>
+    </p>
+    <button type="submit" class="jenkins-button">${%Connect}</button>
+  </form>
+</j:jelly>

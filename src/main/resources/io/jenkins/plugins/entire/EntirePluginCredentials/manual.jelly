@@ -1,0 +1,16 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:f="/lib/form" xmlns:l="/lib/layout">
+  <f:entry title="${%Public key}" description="${%Register this public key with your own Entire plugin. The private key stays in Jenkins.}">
+    <pre class="entire-public-key">${keyPair.publicKey}</pre>
+    <l:copyButton text="${keyPair.publicKey}" message="${%Copied}" tooltip="${%Copy public key}"/>
+  </f:entry>
+  <f:entry title="${%Plugin slug}" field="pluginSlug">
+    <f:textbox/>
+  </f:entry>
+  <f:entry title="${%Installation ID}" field="installationId">
+    <f:textbox placeholder="ins_…"/>
+  </f:entry>
+  <f:entry title="${%Core URL}" field="coreUrl" description="${%The Entire Core nearest this Jenkins.}">
+    <f:textbox placeholder="https://us.auth.entire.io"/>
+  </f:entry>
+</j:jelly>

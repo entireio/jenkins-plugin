@@ -8,23 +8,24 @@ Each Jenkins instance acts as its own private Entire plugin, identified by an Ed
 
 ### Connect to Entire
 
-1. Set the **Jenkins URL** under **Manage Jenkins » System**. Entire derives this Jenkins's webhook and return URLs from it, including any path prefix.
-2. Add a credential of kind **Entire plugin key**, with Global scope or in the folder that holds your jobs, so that jobs can use it, and save it. The private key never leaves Jenkins.
-3. Open the credential, choose **Update credential**, then **Connect to Entire**. Untick **Entire can reach this Jenkins** if Entire cannot reach the Jenkins URL from the internet. Jenkins then finds changes by scanning instead of through webhooks.
-4. Choose **Prepare connection**. Jenkins registers the connection with Entire, then shows a **Connect to Entire** button. Choose it to go to Entire.
-5. In Entire, pick the project and repositories, and consent. Entire returns you to Jenkins, which fills in the plugin slug, installation ID and Core URL.
+1. Open **Manage Jenkins » Connect to Entire**. To keep the credential with one folder's jobs, use **Connect to Entire** in that folder instead.
+2. Keep or change the credential ID, and choose **Connect to Entire**. Untick **Entire can reach this Jenkins** if Entire cannot reach the Jenkins URL from the internet. Jenkins then finds changes by scanning instead of through webhooks.
+3. In Entire, pick the project and repositories, and consent. Entire returns you to Jenkins, which adds an **Entire plugin key** credential with a new key, the plugin slug, installation ID and Core URL. The private key never leaves Jenkins.
+4. Jenkins lists the repositories the installation covers. Choose **Create Organization Folder** to build all of them, or create a Multibranch Pipeline for one.
 
-On plain HTTP, other than to `localhost`, Entire cannot return you to Jenkins. It opens in a new tab and shows a connection code instead: paste it on the connect page within 5 minutes.
+Entire derives this Jenkins's webhook and return URLs from the **Jenkins URL** under **Manage Jenkins » System**, including any path prefix. If it is not set, the Connect page offers to set it to the URL your browser is using. Start from that URL: the connection belongs to your browser session there. On plain HTTP, other than to `localhost`, Entire cannot return you to Jenkins. It opens in a new tab and shows a connection code instead: paste it on the Connect page within 5 minutes.
 
-Finish within 10 minutes of choosing **Prepare connection**, in the same browser session. After that the **Connect to Entire** button disappears: prepare a new connection. Connecting needs the Credentials **View** and **Update** permissions where the credential is stored. Each connection creates a new Entire plugin and gives the credential a new key. The credential keeps its ID, so jobs keep using it. Connecting again leaves the earlier plugin in Entire: remove it there.
+Finish within 10 minutes of choosing **Connect to Entire**. Connecting needs the Credentials **Create** permission where the credential is stored, and creating the Organization Folder needs **Job Create**. Choosing **Entire plugin key** under **Add Credentials** also offers Connect.
 
-Jenkins itself, not only your browser, must reach Entire over HTTPS to prepare a connection and to check the connection code. It uses the proxy under **Manage Jenkins » System**.
+To connect an existing credential again, choose **Connect again** in its **Update credential** dialog. That needs the Credentials **Update** permission. Each connection creates a new Entire plugin and gives the credential a new key. The credential keeps its ID, so jobs keep using it. Connecting again leaves the earlier plugin in Entire: remove it there.
+
+Jenkins itself, not only your browser, must reach Entire over HTTPS to start a connection, to check the connection code and to list repositories. It uses the proxy under **Manage Jenkins » System**.
 
 Jenkins accepts connection codes signed by `https://<jurisdiction>.auth.entire.io`. To trust a different domain, start Jenkins with `-Dio.jenkins.plugins.entire.connect.EntireConnectAction.trustedCoreDomain=<domain>`. `webAppUrl` (default `https://entire.com`) and `template` (default `jenkins`) on the same class point Connect at another Entire or template.
 
 ### Register by hand
 
-1. Add a credential of kind **Entire plugin key**, as above. The dialog generates a key pair and shows the public key with a copy button. You can save the credential now and fill in the rest later; **Update credential** shows the public key again.
+1. Add a credential of kind **Entire plugin key** and open **Register by hand**. The dialog generates a key pair and shows the public key with a copy button. You can save the credential now and fill in the rest later; **Update credential** shows the public key again.
 2. [Register the plugin](https://docs.entire.com/guides/api/plugins/register) with Entire.
 3. Install the plugin in your Entire project, then update the credential with:
    - **Plugin slug**: the slug you registered.
@@ -96,6 +97,7 @@ Templates: connect each Jenkins from Entire's Jenkins plugin template.
 
 - [x] Connect: a connect token signed by a new key, handed to Entire from the server, then a plain link to Entire, which Content Security Policy's `form-action` does not restrict
 - [x] Install receipt by redirect or paste
+- [x] Start from Manage Jenkins or a folder, create the credential when Entire returns, check it by listing the installation's repositories, and offer an Organization Folder
 - [ ] Try Connect against a real Entire, once core's template support, the connect handles endpoint and the consent page ship
 - [ ] Rotate a connected credential's key without creating a new instance
 

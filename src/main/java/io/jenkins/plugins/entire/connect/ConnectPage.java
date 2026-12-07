@@ -1,37 +1,68 @@
 package io.jenkins.plugins.entire.connect;
 
-import hudson.model.Item;
 import io.jenkins.plugins.entire.EntirePluginCredentials;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
+import jenkins.model.Jenkins;
 import jenkins.model.JenkinsLocationConfiguration;
 
 public final class ConnectPage {
     private static final Pattern IPV4_LOOPBACK = Pattern.compile("127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}");
 
-    private final EntireConnectAction.Target target;
+    private final EntireConnectAction.Place place;
+    private final EntirePluginCredentials credentials;
+    private final String credentialId;
+    private final boolean credentialIdInUse;
+    private final String connectUrl;
+    private final List<EntirePluginCredentials> otherCredentials;
     private final String template;
     private final BaseUrl baseUrl;
-    private final String connectUrl;
 
-    ConnectPage(EntireConnectAction.Target target, String template, String connectUrl) {
-        this.target = target;
+    ConnectPage(
+            EntireConnectAction.Place place,
+            EntirePluginCredentials credentials,
+            String credentialId,
+            boolean credentialIdInUse,
+            String connectUrl,
+            List<EntirePluginCredentials> otherCredentials,
+            String template) {
+        this.place = place;
+        this.credentials = credentials;
+        this.credentialId = credentialId;
+        this.credentialIdInUse = credentialIdInUse;
+        this.connectUrl = connectUrl;
+        this.otherCredentials = otherCredentials;
         this.template = template;
         this.baseUrl = BaseUrl.configured();
-        this.connectUrl = connectUrl;
     }
 
+    /** @return the credential whose connection this page replaces, or {@code null} when it creates one */
     public EntirePluginCredentials getCredentials() {
-        return target.credentials();
+        return credentials;
+    }
+
+    public String getCredentialId() {
+        return credentialId;
+    }
+
+    public boolean isCredentialIdInUse() {
+        return credentialIdInUse;
+    }
+
+    /** @return the Entire plugin key credentials already in this folder, when creating one */
+    public List<EntirePluginCredentials> getOtherCredentials() {
+        return otherCredentials;
     }
 
     public String getContext() {
-        return target.context();
+        return place.context();
     }
 
     public String getLocation() {
-        return target.contextObject() instanceof Item item ? item.getFullDisplayName() : "Jenkins";
+        return place.location();
     }
 
     public String getTemplate() {
@@ -47,11 +78,34 @@ public final class ConnectPage {
         return connectUrl;
     }
 
-    public boolean isConnected() {
-        EntirePluginCredentials credentials = getCredentials();
-        return credentials.getPluginSlug() != null
-                && credentials.getInstallationId() != null
-                && credentials.getCoreUrl() != null;
+    /** @return this page, relative to the Jenkins root */
+    public String getPagePath() {
+        return EntireConnectAction.path("", place.context(), credentials == null ? null : credentials.getId());
+    }
+
+    public String reconnectPath(EntirePluginCredentials other) {
+        return EntireConnectAction.path("", place.context(), other.getId());
+    }
+
+    public boolean isCanSetJenkinsUrl() {
+        return Jenkins.get().hasPermission(Jenkins.ADMINISTER);
+    }
+
+    /** @return the Jenkins URL this browser uses */
+    public String getBrowserUrl() {
+        return Jenkins.get().getRootUrlFromRequest().replaceAll("/+$", "");
+    }
+
+    /** @return whether this browser uses Jenkins at another origin than its Jenkins URL, so its session would be lost */
+    public boolean isBrowsingElsewhere() {
+        return baseUrl.getUrl() != null && !origin(baseUrl.getUrl()).equals(origin(getBrowserUrl()));
+    }
+
+    private static String origin(String url) {
+        URI uri = URI.create(url);
+        int port = uri.getPort() != -1 ? uri.getPort() : "https".equals(uri.getScheme()) ? 443 : 80;
+        return uri.getScheme() + "://"
+                + (uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT)) + ":" + port;
     }
 
     /**
@@ -63,13 +117,15 @@ public final class ConnectPage {
         private final String url;
         private final String problem;
         private final boolean https;
-        private final boolean redirect;
+        private final boolean loopback;
+        private final boolean unset;
 
-        private BaseUrl(String url, String problem, boolean https, boolean redirect) {
+        private BaseUrl(String url, String problem, boolean https, boolean loopback, boolean unset) {
             this.url = url;
             this.problem = problem;
             this.https = https;
-            this.redirect = redirect;
+            this.loopback = loopback;
+            this.unset = unset;
         }
 
         public String getUrl() {
@@ -85,13 +141,27 @@ public final class ConnectPage {
         }
 
         public boolean isRedirect() {
-            return redirect;
+            return https || loopback;
+        }
+
+        /** @return whether only this computer can open the Jenkins URL */
+        public boolean isLoopback() {
+            return loopback;
+        }
+
+        public boolean isUnset() {
+            return unset;
         }
 
         static BaseUrl configured() {
             String configured = JenkinsLocationConfiguration.get().getUrl();
             if (configured == null || configured.isBlank()) {
-                return problem("Set the Jenkins URL under Manage Jenkins » System first.");
+                return new BaseUrl(
+                        null,
+                        "Jenkins needs its own URL first. Set it under Manage Jenkins » System.",
+                        false,
+                        false,
+                        true);
             }
             URI uri;
             try {
@@ -116,11 +186,11 @@ public final class ConnectPage {
             }
             String url = uri.toString().replaceAll("/+$", "");
             boolean https = "https".equals(scheme);
-            return new BaseUrl(url, null, https, https || isLoopback(uri.getHost()));
+            return new BaseUrl(url, null, https, isLoopback(uri.getHost()), false);
         }
 
         private static BaseUrl problem(String problem) {
-            return new BaseUrl(null, problem, false, false);
+            return new BaseUrl(null, problem, false, false, false);
         }
 
         private static boolean isLoopback(String host) {

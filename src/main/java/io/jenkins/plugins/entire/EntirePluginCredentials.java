@@ -73,6 +73,10 @@ public class EntirePluginCredentials extends BaseStandardCredentials {
         client = null;
     }
 
+    public boolean isConnected() {
+        return coreUrl != null && pluginSlug != null && installationId != null;
+    }
+
     /** A copy of this credential that acts as the given installation with the given key. */
     public EntirePluginCredentials connectedTo(
             Ed25519KeyPair keyPair, String coreUrl, String pluginSlug, String installationId) {
@@ -90,7 +94,7 @@ public class EntirePluginCredentials extends BaseStandardCredentials {
     public EntireClient client() {
         EntireClient current = client;
         if (current == null) {
-            if (coreUrl == null || pluginSlug == null || installationId == null) {
+            if (!isConnected()) {
                 throw new IllegalStateException(
                         "Credential " + getId() + " needs a Core URL, plugin slug and installation ID");
             }
@@ -121,6 +125,10 @@ public class EntirePluginCredentials extends BaseStandardCredentials {
 
         public String connectPagePath(Object store, EntirePluginCredentials instance) {
             return EntireConnectAction.pagePath(store, instance);
+        }
+
+        public String newConnectionPath(Object store) {
+            return EntireConnectAction.newConnectionPath(store);
         }
 
         public FormValidation doCheckCoreUrl(@QueryParameter String value) {
