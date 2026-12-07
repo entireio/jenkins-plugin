@@ -22,18 +22,19 @@ import jenkins.security.ImpersonatingExecutorService;
  */
 public abstract class EntireEventListener implements ExtensionPoint {
     private static final Logger LOGGER = Logger.getLogger(EntireEventListener.class.getName());
+    private static final ThreadPoolExecutor POOL;
     private static final ExecutorService EXECUTOR;
 
     static {
-        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+        POOL = new ThreadPoolExecutor(
                 4,
                 4,
                 60,
                 TimeUnit.SECONDS,
                 new LinkedBlockingQueue<>(),
                 new NamingThreadFactory(new DaemonThreadFactory(), "EntireEventListener"));
-        pool.allowCoreThreadTimeOut(true);
-        EXECUTOR = new ImpersonatingExecutorService(pool, ACL.SYSTEM2);
+        POOL.allowCoreThreadTimeOut(true);
+        EXECUTOR = new ImpersonatingExecutorService(POOL, ACL.SYSTEM2);
     }
 
     public abstract void onEvent(EntireEvent event);
@@ -56,5 +57,11 @@ public abstract class EntireEventListener implements ExtensionPoint {
                 }
             });
         }
+    }
+
+    /** Whether every listener call that {@link #fireAsync} queued before this check has returned. */
+    static boolean isIdle() {
+        // Read the completed count first: the reverse order can mistake a later call's completion for an earlier one's.
+        return POOL.getCompletedTaskCount() == POOL.getTaskCount();
     }
 }

@@ -105,4 +105,19 @@
       <url>https://repo.jenkins-ci.org/public/</url>
     </pluginRepository>
   </pluginRepositories>
+
+  <build>
+    <plugins>
+      <plugin>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <!-- Stopping the inbound agent listener looks up the local host name, which can take 5 seconds on macOS. -->
+            <jenkins.model.Jenkins.slaveAgentPort>-1</jenkins.model.Jenkins.slaveAgentPort>
+            <hudson.util.AtomicFileWriter.DISABLE_FORCED_FLUSH>true</hudson.util.AtomicFileWriter.DISABLE_FORCED_FLUSH>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 </project>

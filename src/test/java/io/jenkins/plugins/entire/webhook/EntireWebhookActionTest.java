@@ -218,7 +218,7 @@ class EntireWebhookActionTest {
         assertThat(post(body, token(body)).statusCode(), is(200));
         assertThat(nextEvent(), notNullValue());
         assertThat(post(body, token(body)).statusCode(), is(200));
-        assertThat(RecordingListener.EVENTS.poll(500, TimeUnit.MILLISECONDS), nullValue());
+        assertNoEvent();
     }
 
     @Test
@@ -263,7 +263,7 @@ class EntireWebhookActionTest {
             String body = delivery("dlv_" + type, type, new JSONObject().element("anything", "goes"));
             assertThat(post(body, token(body)).statusCode(), is(200));
         }
-        assertThat(RecordingListener.EVENTS.poll(500, TimeUnit.MILLISECONDS), nullValue());
+        assertNoEvent();
     }
 
     @Test
@@ -271,7 +271,7 @@ class EntireWebhookActionTest {
         String body = refDelivery("dlv_1").replace(INSTALLATION, "ins_OTHER");
 
         assertThat(post(body, token(body)).statusCode(), is(200));
-        assertThat(RecordingListener.EVENTS.poll(500, TimeUnit.MILLISECONDS), nullValue());
+        assertNoEvent();
     }
 
     @Test
@@ -359,7 +359,16 @@ class EntireWebhookActionTest {
 
     private static void assertRejected(HttpResponse<String> response, int status) throws InterruptedException {
         assertThat(response.body(), response.statusCode(), is(status));
-        assertThat(RecordingListener.EVENTS.poll(200, TimeUnit.MILLISECONDS), nullValue());
+        assertNoEvent();
+    }
+
+    private static void assertNoEvent() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!EntireEventListener.isIdle()) {
+            assertThat("listeners returned within 10 seconds", System.nanoTime() < deadline, is(true));
+            Thread.sleep(10);
+        }
+        assertThat(RecordingListener.EVENTS.poll(), nullValue());
     }
 
     private HttpResponse<String> post(String body, String token) throws IOException, InterruptedException {
