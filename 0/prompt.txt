@@ -1,0 +1,13 @@
+Take a look at our Later list.  Also see if the APIs were using having any useful additions since this was built.
+
+---
+
+Can you capture in an artifact what our next steps could be to improve the plugin.  Then remove the whole TODO section from the readme.
+
+---
+
+We should also look at whether the plugin can use RSA-3072 keys instead of Ed25519
+
+---
+
+commit the README change
