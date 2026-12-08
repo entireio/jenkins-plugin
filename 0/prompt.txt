@@ -1,0 +1,33 @@
+run the jenkins server locally for me
+
+---
+
+shut down the jenkins server now
+
+---
+
+What is the link to register your plugin again?
+
+---
+
+I've setup the github remote: https://github.com/entireio/jenkins-plugin and pushed everything over.  What else do I need to do?
+
+---
+
+yes, run the checker
+
+---
+
+I have a jenkins community account.  What should I do with it?
+
+---
+
+My name is stiak on jenkins
+
+---
+
+I've signed in on both
+
+---
+
+commit
