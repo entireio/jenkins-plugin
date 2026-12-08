@@ -43,6 +43,8 @@ To rotate the key, add a new credential and register its public key alongside th
 
 Open and draft trail changes become `CHANGE-<n>` jobs, with `CHANGE_BRANCH` and `CHANGE_TARGET` set. Other branches become branch jobs. A branch with an open trail change builds only as its `CHANGE-<n>` job, so each commit is built once; to change that, pick another **Strategy** under **Discover branches**. Branches under `entire/` are skipped. Checkouts use a token minted for that one repository; build agents receive only the token. Installation tokens last 45 minutes, and each step that sends one to an agent gets one with at least 30 minutes left. Git commands that keep using one token for longer, such as inside a long `withCredentials` block, will fail.
 
+Every job, trail changes included, builds with the `Jenkinsfile` on its own branch. Entire has no forks, so a trail change's branch is always in the repository itself, and only people who can push to the repository can change what Jenkins runs. Give push access only to people you would let run code on your Jenkins agents.
+
 ### Webhook
 
 Connect sets the webhook URL for you. For a plugin registered by hand, set its webhook URL in Entire to `https://<your Jenkins>/entire-webhook/`, including the trailing slash. Entire must be able to reach it over HTTPS. Pushes and trail change events then trigger builds without waiting for a scan.
