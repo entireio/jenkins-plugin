@@ -44,6 +44,7 @@ class EntireSCMNavigatorTest {
 
     @Test
     void organizationFolderCreatesAProjectPerRepositoryWithAJenkinsfile(JenkinsRule r) throws Exception {
+        r.jenkins.setQuietPeriod(0);
         entire.register();
         OrganizationFolder folder = r.jenkins.createProject(OrganizationFolder.class, "acme");
         folder.getNavigators().add(new EntireSCMNavigator(FakeEntire.CREDENTIALS_ID));

@@ -132,6 +132,7 @@ class EntireSCMSourceTest {
 
     @Test
     void refEventsForATrailChangeBranchDoNotAddABranchJob(JenkinsRule r) throws Exception {
+        r.jenkins.setQuietPeriod(0);
         entire.register();
         WorkflowMultiBranchProject project = r.jenkins.createProject(WorkflowMultiBranchProject.class, "api");
         project.getSourcesList().add(new BranchSource(new EntireSCMSource(FakeEntire.CREDENTIALS_ID, "repo_1")));
@@ -184,6 +185,7 @@ class EntireSCMSourceTest {
 
     @Test
     void multibranchProjectBuildsBranchesAndTrailChanges(JenkinsRule r) throws Exception {
+        r.jenkins.setQuietPeriod(0);
         entire.register();
         WorkflowMultiBranchProject project = r.jenkins.createProject(WorkflowMultiBranchProject.class, "api");
         project.getSourcesList().add(new BranchSource(new EntireSCMSource(FakeEntire.CREDENTIALS_ID, "repo_1")));
@@ -210,6 +212,7 @@ class EntireSCMSourceTest {
 
     @Test
     void refEventsDiscoverNewBranches(JenkinsRule r) throws Exception {
+        r.jenkins.setQuietPeriod(0);
         entire.register();
         WorkflowMultiBranchProject project = r.jenkins.createProject(WorkflowMultiBranchProject.class, "api");
         project.getSourcesList().add(new BranchSource(new EntireSCMSource(FakeEntire.CREDENTIALS_ID, "repo_1")));

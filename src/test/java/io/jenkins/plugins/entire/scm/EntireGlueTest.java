@@ -99,6 +99,7 @@ class EntireGlueTest {
     }
 
     private static WorkflowMultiBranchProject project(JenkinsRule r) throws Exception {
+        r.jenkins.setQuietPeriod(0);
         WorkflowMultiBranchProject project = r.jenkins.createProject(WorkflowMultiBranchProject.class, "api");
         project.getSourcesList().add(new BranchSource(new EntireSCMSource(FakeEntire.CREDENTIALS_ID, "repo_1")));
         project.scheduleBuild2(0).getFuture().get();
