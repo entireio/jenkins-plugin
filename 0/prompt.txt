@@ -1,0 +1,17 @@
+Ok, so Daniel's list was mostly bogus?
+
+---
+
+We control .entire-ci-webhooks.entire.io.  So anonymous callers can't add anything that doesn't already exist.  Can we only cache if we verify the issuer?
+
+---
+
+Is that better than removing the cached entry if fetching the issuer fails?
+
+---
+
+do the remove on failure fix
+
+---
+
+commit
