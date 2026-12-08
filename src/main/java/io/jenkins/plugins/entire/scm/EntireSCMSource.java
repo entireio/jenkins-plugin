@@ -313,6 +313,7 @@ public class EntireSCMSource extends AbstractGitSCMSource {
             return "Entire";
         }
 
+        @POST
         public ListBoxModel doFillCredentialsIdItems(
                 @AncestorInPath Item context, @QueryParameter String credentialsId) {
             return pluginCredentialsItems(context, credentialsId);
