@@ -16,6 +16,13 @@
 
   <name>Entire</name>
 
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://opensource.org/license/mit/</url>
+    </license>
+  </licenses>
+
   <properties>
     <revision>1.0</revision>
     <changelist>-SNAPSHOT</changelist>
