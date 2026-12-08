@@ -1,0 +1,9 @@
+The tests seem to take a long time to run.  Can you see if there's anything that could speed them up?
+
+---
+
+Use a fixed count of 4.
+
+---
+
+commit
