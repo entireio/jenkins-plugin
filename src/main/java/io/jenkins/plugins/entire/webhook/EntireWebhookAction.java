@@ -23,6 +23,7 @@ import net.sf.json.JSONException;
 import net.sf.json.JSONObject;
 import org.kohsuke.stapler.StaplerRequest2;
 import org.kohsuke.stapler.StaplerResponse2;
+import org.kohsuke.stapler.verb.POST;
 
 /**
  * Receives Entire webhook deliveries at {@code /entire-webhook/}. Register the URL with its trailing slash: without
@@ -60,12 +61,9 @@ public class EntireWebhookAction implements UnprotectedRootAction {
         return URL_NAME;
     }
 
+    @POST
+    @SuppressWarnings("lgtm[jenkins/no-permission-check]")
     public void doIndex(StaplerRequest2 req, StaplerResponse2 rsp) throws IOException, InterruptedException {
-        if (!"POST".equals(req.getMethod())) {
-            rsp.setHeader("Allow", "POST");
-            respond(rsp, 405, "Entire webhook deliveries must be POSTed");
-            return;
-        }
         byte[] body = readBody(req);
         if (body == null) {
             respond(rsp, 413, "The delivery exceeds " + MAX_BODY_BYTES + " bytes");
