@@ -1,0 +1,7 @@
+{
+  "tool_use_id": "toolu_01XMBkzfSArDgxMH66thkWsn",
+  "agent_id": "af9a4813a97383661",
+  "subagent_type": "general-purpose",
+  "task_description": "Merge EntireSCMSourceTest tests",
+  "started_at": "2026-12-08T12:04:21.867155+11:00"
+}

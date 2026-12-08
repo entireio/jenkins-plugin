@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_014LJrgvHK5rPYqJPWqRxrs4",
+  "agent_id": "af789e01622f40155",
+  "subagent_type": "general-purpose",
+  "task_description": "Merge ConfiguredInstallationsTest tests",
+  "token_usage": {
+    "input_tokens": 16,
+    "cache_creation_tokens": 61457,
+    "cache_read_tokens": 448809,
+    "output_tokens": 11206,
+    "api_call_count": 8
+  },
+  "started_at": "2026-12-08T12:04:21.911951+11:00",
+  "completed_at": "2026-12-08T12:07:34.998995+11:00"
+}

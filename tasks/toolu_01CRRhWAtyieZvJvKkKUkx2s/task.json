@@ -1,0 +1,18 @@
+{
+  "tool_use_id": "toolu_01CRRhWAtyieZvJvKkKUkx2s",
+  "agent_id": "a12846facc4379e78",
+  "subagent_type": "general-purpose",
+  "task_description": "Merge Ed25519KeyPairTest tests",
+  "files": [
+    "src/test/java/io/jenkins/plugins/entire/Ed25519KeyPairTest.java"
+  ],
+  "token_usage": {
+    "input_tokens": 24,
+    "cache_creation_tokens": 50937,
+    "cache_read_tokens": 653069,
+    "output_tokens": 5965,
+    "api_call_count": 12
+  },
+  "started_at": "2026-12-08T12:04:21.911667+11:00",
+  "completed_at": "2026-12-08T12:06:40.752587+11:00"
+}
