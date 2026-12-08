@@ -90,12 +90,15 @@ class EntireWebhookActionTest {
     }
 
     @Test
-    void deliversAVerifiedRefEventToListeners() throws Exception {
+    void deliversEachVerifiedEventForAConfiguredInstallationOnce() throws Exception {
+        ConfiguredInstallationsTest.TestClock clock = new ConfiguredInstallationsTest.TestClock(Instant.now());
+        ConfiguredInstallations.get().clock = clock;
+        r.jenkins.setSecurityRealm(r.createDummySecurityRealm());
+        r.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy());
+        r.jenkins.setCrumbIssuer(new DefaultCrumbIssuer());
+
         String body = refDelivery("dlv_1");
-
-        HttpResponse<String> response = post(body, token(body));
-
-        assertThat(response.statusCode(), is(200));
+        assertThat(post(body, token(body)).statusCode(), is(200));
         RefEvent event = (RefEvent) nextEvent();
         assertThat(event.type(), is("ref.updated"));
         assertThat(
@@ -130,225 +133,119 @@ class EntireWebhookActionTest {
                 event.commit(),
                 is(new EntireEvent.Commit(
                         "[ci] fix {build} null", new EntireEvent.Person("Octo Cat", "octo@example.com"), null)));
-    }
 
-    @Test
-    void acceptsDeliveriesWithoutACrumbOrAnonymousAccess() throws Exception {
-        r.jenkins.setSecurityRealm(r.createDummySecurityRealm());
-        r.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy());
-        r.jenkins.setCrumbIssuer(new DefaultCrumbIssuer());
-
-        String body = refDelivery("dlv_1");
-        assertThat(post(body, token(body)).statusCode(), is(200));
-        assertThat(nextEvent(), notNullValue());
-    }
-
-    @Test
-    void rejectsAForgedSignature() throws Exception {
-        PrivateKey forger =
-                KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPrivate();
-        String body = refDelivery("dlv_1");
-
-        assertRejected(post(body, sign(forger, header(), claims(body))), 401);
-    }
-
-    @Test
-    void rejectsABodyThatDoesNotMatchItsHash() throws Exception {
-        String body = refDelivery("dlv_1");
-        String token = token(body);
-
-        assertRejected(post(body.replace(SHA_B, "c".repeat(40)), token), 401);
-    }
-
-    @Test
-    void rejectsAnotherPluginsAudience() throws Exception {
-        String body = refDelivery("dlv_1");
-
-        assertRejected(post(body, token(body, c -> c.element("aud", "someone-else"))), 401);
-        assertRejected(post(body, token(body, c -> c.element("aud", "urn:entire:plugin:" + SLUG))), 401);
-    }
-
-    @Test
-    void acceptsAnAudienceArrayContainingTheSlug() throws Exception {
-        String body = refDelivery("dlv_1");
-
-        HttpResponse<String> response =
-                post(body, token(body, c -> c.element("aud", JSONArray.fromObject(new String[] {"other", SLUG}))));
-
-        assertThat(response.statusCode(), is(200));
-        assertThat(nextEvent(), notNullValue());
-    }
-
-    @Test
-    void rejectsAnExpiredToken() throws Exception {
-        String body = refDelivery("dlv_1");
-        long now = Instant.now().getEpochSecond();
-
-        assertRejected(post(body, token(body, c -> c.element("iat", now - 600).element("exp", now - 300))), 401);
-    }
-
-    @Test
-    void rejectsATokenValidForLongerThanFiveMinutes() throws Exception {
-        String body = refDelivery("dlv_1");
-        long now = Instant.now().getEpochSecond();
-
-        assertRejected(post(body, token(body, c -> c.element("iat", now).element("exp", now + 3600))), 401);
-    }
-
-    @Test
-    void rejectsATokenIssuedInTheFuture() throws Exception {
-        String body = refDelivery("dlv_1");
-        long now = Instant.now().getEpochSecond();
-
-        assertRejected(post(body, token(body, c -> c.element("iat", now + 600).element("exp", now + 900))), 401);
-    }
-
-    @Test
-    void rejectsAReplayedToken() throws Exception {
-        String body = refDelivery("dlv_1");
-        String token = token(body);
-
-        assertThat(post(body, token).statusCode(), is(200));
-        assertThat(nextEvent(), notNullValue());
-        assertRejected(post(body, token), 401);
-    }
-
-    @Test
-    void acknowledgesARetriedDeliveryWithoutDispatchingItAgain() throws Exception {
-        String body = refDelivery("dlv_1");
-
-        assertThat(post(body, token(body)).statusCode(), is(200));
-        assertThat(nextEvent(), notNullValue());
         assertThat(post(body, token(body)).statusCode(), is(200));
         assertNoEvent();
+
+        String arrayAudience = refDelivery("dlv_2");
+        assertThat(
+                post(
+                                arrayAudience,
+                                token(
+                                        arrayAudience,
+                                        c -> c.element("aud", JSONArray.fromObject(new String[] {"other", SLUG}))))
+                        .statusCode(),
+                is(200));
+        assertThat(nextEvent().delivery().deliveryId(), is("dlv_2"));
+
+        for (String type : new String[] {"installation.created", "trail.opened", "something.new"}) {
+            String unhandled = delivery("dlv_" + type, type, new JSONObject().element("anything", "goes"));
+            assertThat(post(unhandled, token(unhandled)).statusCode(), is(200));
+        }
+        assertNoEvent();
+
+        String unconfigured = refDelivery("dlv_3").replace(INSTALLATION, "ins_OTHER");
+        assertThat(post(unconfigured, token(unconfigured)).statusCode(), is(200));
+        assertNoEvent();
+
+        addCredentials("second", "jenkins-other", "ins_02XYZ");
+        String second = refDelivery("dlv_4").replace(SLUG, "jenkins-other").replace(INSTALLATION, "ins_02XYZ");
+        assertThat(
+                post(second, token(second, c -> c.element("aud", "jenkins-other")))
+                        .statusCode(),
+                is(200));
+        EntireEvent routed = nextEvent();
+        assertThat(routed.delivery().pluginSlug(), is("jenkins-other"));
+        assertThat(routed.delivery().installationId(), is("ins_02XYZ"));
+
+        List<Credentials> unsaved = SystemCredentialsProvider.getInstance().getCredentials();
+        unsaved.add(ConfiguredInstallationsTest.credentials("third", "jenkins-third", "ins_03XYZ"));
+        String third = refDelivery("dlv_5").replace(SLUG, "jenkins-third").replace(INSTALLATION, "ins_03XYZ");
+        assertRejected(post(third, token(third, c -> c.element("aud", "jenkins-third"))), 401);
+        clock.advance(ConfiguredInstallations.MISS_RESCAN_INTERVAL);
+        assertThat(
+                post(third, token(third, c -> c.element("aud", "jenkins-third")))
+                        .statusCode(),
+                is(200));
+        assertThat(nextEvent().delivery().installationId(), is("ins_03XYZ"));
+
+        unsaved.add(ConfiguredInstallationsTest.credentials("fourth", SLUG, "ins_04"));
+        String fourth = refDelivery("dlv_6").replace(INSTALLATION, "ins_04");
+        assertThat(post(fourth, token(fourth)).statusCode(), is(200));
+        assertNoEvent();
+        clock.advance(ConfiguredInstallations.MISS_RESCAN_INTERVAL);
+        assertThat(post(fourth, token(fourth)).statusCode(), is(200));
+        assertThat(nextEvent().delivery().installationId(), is("ins_04"));
     }
 
     @Test
-    void neverFetchesKeysForAnUntrustedIssuer() throws Exception {
-        action().trustedIssuer = EntireWebhookAction::isTrustedIssuer;
+    void rejectsAnythingButAVerifiedWellFormedPost() throws Exception {
         String body = refDelivery("dlv_1");
 
+        action().trustedIssuer = EntireWebhookAction::isTrustedIssuer;
         assertRejected(post(body, token(body, c -> c.element("iss", issuer))), 401);
         assertRejected(post(body, token(body, c -> c.element("iss", "https://evil.entire.io"))), 401);
         assertThat(jwksRequests.get(), is(0));
-    }
 
-    @Test
-    void rejectsTokensThatAreNotEdDsaOrLackAKeyId() throws Exception {
-        String body = refDelivery("dlv_1");
+        String unreachable;
+        try (ServerSocket socket = new ServerSocket(0)) {
+            unreachable = "http://127.0.0.1:" + socket.getLocalPort();
+        }
+        action().trustedIssuer = unreachable::equals;
+        HttpResponse<String> unavailable = post(body, token(body, c -> c.element("iss", unreachable)));
+        assertRejected(unavailable, 503);
+        assertThat(unavailable.headers().firstValue("Retry-After").orElse(null), is("30"));
+        action().trustedIssuer = issuer::equals;
+
+        PrivateKey forger =
+                KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPrivate();
+        assertRejected(post(body, sign(forger, header(), claims(body))), 401);
+
+        assertRejected(post(body.replace(SHA_B, "c".repeat(40)), token(body)), 401);
+
+        assertRejected(post(body, token(body, c -> c.element("aud", "someone-else"))), 401);
+        assertRejected(post(body, token(body, c -> c.element("aud", "urn:entire:plugin:" + SLUG))), 401);
+
+        long now = Instant.now().getEpochSecond();
+        assertRejected(post(body, token(body, c -> c.element("iat", now - 600).element("exp", now - 300))), 401);
+        assertRejected(post(body, token(body, c -> c.element("iat", now).element("exp", now + 3600))), 401);
+        assertRejected(post(body, token(body, c -> c.element("iat", now + 600).element("exp", now + 900))), 401);
 
         assertRejected(post(body, sign(keys.getPrivate(), header().element("alg", "none"), claims(body))), 401);
         assertRejected(post(body, sign(keys.getPrivate(), header().element("kid", ""), claims(body))), 401);
         assertRejected(post(body, sign(keys.getPrivate(), header().element("kid", "unknown"), claims(body))), 401);
         assertRejected(post(body, null), 401);
         assertRejected(post(body, "not-a-jwt"), 401);
-    }
 
-    @Test
-    void asksEntireToRetryWhenTheKeysCannotBeFetched() throws Exception {
-        String unreachable;
-        try (ServerSocket socket = new ServerSocket(0)) {
-            unreachable = "http://127.0.0.1:" + socket.getLocalPort();
-        }
-        action().trustedIssuer = unreachable::equals;
-        String body = refDelivery("dlv_1");
-
-        HttpResponse<String> response = post(body, token(body, c -> c.element("iss", unreachable)));
-
-        assertRejected(response, 503);
-        assertThat(response.headers().firstValue("Retry-After").orElse(null), is("30"));
-    }
-
-    @Test
-    void acknowledgesEventTypesItDoesNotHandle() throws Exception {
-        for (String type : new String[] {"installation.created", "trail.opened", "something.new"}) {
-            String body = delivery("dlv_" + type, type, new JSONObject().element("anything", "goes"));
-            assertThat(post(body, token(body)).statusCode(), is(200));
-        }
-        assertNoEvent();
-    }
-
-    @Test
-    void acknowledgesInstallationsNoCredentialConfigures() throws Exception {
-        String body = refDelivery("dlv_1").replace(INSTALLATION, "ins_OTHER");
-
-        assertThat(post(body, token(body)).statusCode(), is(200));
-        assertNoEvent();
-    }
-
-    @Test
-    void routesDeliveriesForEachConfiguredPlugin() throws Exception {
-        addCredentials("second", "jenkins-other", "ins_02XYZ");
-        String body = refDelivery("dlv_1").replace(SLUG, "jenkins-other").replace(INSTALLATION, "ins_02XYZ");
-
-        assertThat(
-                post(body, token(body, c -> c.element("aud", "jenkins-other"))).statusCode(), is(200));
-        EntireEvent event = nextEvent();
-        assertThat(event.delivery().pluginSlug(), is("jenkins-other"));
-        assertThat(event.delivery().installationId(), is("ins_02XYZ"));
-    }
-
-    @Test
-    void rejectsABodyForAnotherPluginThanTheAudience() throws Exception {
         addCredentials("second", "jenkins-other", INSTALLATION);
-        String body = refDelivery("dlv_1").replace(SLUG, "jenkins-other");
+        String otherPlugin = refDelivery("dlv_1").replace(SLUG, "jenkins-other");
+        assertRejected(post(otherPlugin, token(otherPlugin)), 400);
 
-        assertRejected(post(body, token(body)), 400);
-    }
+        String incomplete = delivery("dlv_1", "ref.updated", new JSONObject().element("ref", "refs/heads/main"));
+        assertRejected(post(incomplete, token(incomplete)), 400);
 
-    @Test
-    void rejectsAKnownEventMissingRequiredFields() throws Exception {
-        String body = delivery("dlv_1", "ref.updated", new JSONObject().element("ref", "refs/heads/main"));
+        HttpResponse<String> get = http.send(
+                HttpRequest.newBuilder(URI.create(r.getURL() + EntireWebhookAction.URL_NAME + "/"))
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(get.statusCode(), is(405));
+        assertThat(get.headers().firstValue("Allow").orElse(null), is("POST"));
 
-        assertRejected(post(body, token(body)), 400);
-    }
-
-    @Test
-    void answersOtherMethodsWith405() throws Exception {
-        HttpRequest get = HttpRequest.newBuilder(URI.create(r.getURL() + EntireWebhookAction.URL_NAME + "/"))
-                .GET()
-                .build();
-
-        HttpResponse<String> response = http.send(get, HttpResponse.BodyHandlers.ofString());
-
-        assertThat(response.statusCode(), is(405));
-        assertThat(response.headers().firstValue("Allow").orElse(null), is("POST"));
-    }
-
-    @Test
-    void aFailingListenerDoesNotStopOthers() throws Exception {
-        String body = refDelivery("dlv_1");
-
-        assertThat(post(body, token(body)).statusCode(), is(200));
+        String token = token(body);
+        assertThat(post(body, token).statusCode(), is(200));
         assertThat(nextEvent(), notNullValue());
-    }
-
-    @Test
-    void findsCredentialsAddedWithoutAnEventOnceTheLastScanIsOldEnough() throws Exception {
-        ConfiguredInstallationsTest.TestClock clock = new ConfiguredInstallationsTest.TestClock(Instant.now());
-        ConfiguredInstallations.get().clock = clock;
-        List<Credentials> unsaved = SystemCredentialsProvider.getInstance().getCredentials();
-        String body = refDelivery("dlv_1");
-        assertThat(post(body, token(body)).statusCode(), is(200));
-        assertThat(nextEvent(), notNullValue());
-
-        unsaved.add(ConfiguredInstallationsTest.credentials("other", "jenkins-other", "ins_02XYZ"));
-        String other = refDelivery("dlv_2").replace(SLUG, "jenkins-other").replace(INSTALLATION, "ins_02XYZ");
-        assertRejected(post(other, token(other, c -> c.element("aud", "jenkins-other"))), 401);
-        clock.advance(ConfiguredInstallations.MISS_RESCAN_INTERVAL);
-        assertThat(
-                post(other, token(other, c -> c.element("aud", "jenkins-other")))
-                        .statusCode(),
-                is(200));
-        assertThat(nextEvent().delivery().installationId(), is("ins_02XYZ"));
-
-        unsaved.add(ConfiguredInstallationsTest.credentials("third", SLUG, "ins_03"));
-        String third = refDelivery("dlv_3").replace(INSTALLATION, "ins_03");
-        assertThat(post(third, token(third)).statusCode(), is(200));
-        assertThat(RecordingListener.EVENTS.poll(500, TimeUnit.MILLISECONDS), nullValue());
-        clock.advance(ConfiguredInstallations.MISS_RESCAN_INTERVAL);
-        assertThat(post(third, token(third)).statusCode(), is(200));
-        assertThat(nextEvent().delivery().installationId(), is("ins_03"));
+        assertRejected(post(body, token), 401);
     }
 
     @TestExtension
@@ -361,7 +258,7 @@ class EntireWebhookActionTest {
         }
     }
 
-    @TestExtension("aFailingListenerDoesNotStopOthers")
+    @TestExtension("deliversEachVerifiedEventForAConfiguredInstallationOnce")
     public static class FailingListener extends EntireEventListener {
         @Override
         public void onEvent(EntireEvent event) {
