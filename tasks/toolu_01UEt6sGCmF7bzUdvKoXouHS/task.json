@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01UEt6sGCmF7bzUdvKoXouHS",
+  "agent_id": "a3d27f798f3f4c47d",
+  "subagent_type": "general-purpose",
+  "task_description": "Merge EntireChecksPublisherTest tests",
+  "token_usage": {
+    "input_tokens": 26,
+    "cache_creation_tokens": 74890,
+    "cache_read_tokens": 873948,
+    "output_tokens": 17062,
+    "api_call_count": 13
+  },
+  "started_at": "2026-12-08T12:08:45.984814+11:00",
+  "completed_at": "2026-12-08T12:12:34.759068+11:00"
+}
