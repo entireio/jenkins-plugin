@@ -55,10 +55,22 @@ class ConfiguredInstallationsTest {
     }
 
     @Test
-    void scansAgainOnlyOnceCredentialsMayHaveChanged() throws Exception {
+    void rescansOnlyWhenCredentialsMayHaveChanged() throws Exception {
+        Installation installation = new Installation(SLUG, INSTALLATION);
         assertThat(configures(SLUG, INSTALLATION), is(false));
-        int lookups = SilentProvider.LOOKUPS.get();
+        SilentProvider.CREDENTIALS.add(credentials("silent", SLUG, INSTALLATION));
+        assertThat(configures(SLUG, INSTALLATION), is(false));
 
+        assertThat(cache().find(found -> found.contains(installation)).contains(installation), is(false));
+        clock.advance(ConfiguredInstallations.MISS_RESCAN_INTERVAL);
+        assertThat(cache().find(found -> found.contains(installation)).contains(installation), is(true));
+
+        SilentProvider.CREDENTIALS.clear();
+        assertThat(configures(SLUG, INSTALLATION), is(true));
+        clock.advance(ConfiguredInstallations.MAX_AGE);
+        assertThat(configures(SLUG, INSTALLATION), is(false));
+
+        int lookups = SilentProvider.LOOKUPS.get();
         assertThat(configures(SLUG, INSTALLATION), is(false));
         assertThat(configures(SLUG, INSTALLATION), is(false));
         assertThat(SilentProvider.LOOKUPS.get(), is(lookups));
@@ -69,14 +81,46 @@ class ConfiguredInstallationsTest {
     }
 
     @Test
-    void followsConnectingAndEditingInTheSystemStore() throws Exception {
+    void followsCredentialAndFolderChanges() throws Exception {
         followsConnectingAndEditing(store(r.jenkins));
-    }
+        Folder team = r.jenkins.createProject(Folder.class, "team");
+        followsConnectingAndEditing(store(team.createProject(Folder.class, "nested")));
 
-    @Test
-    void followsConnectingAndEditingInAFolderStore() throws Exception {
-        Folder parent = r.jenkins.createProject(Folder.class, "team");
-        followsConnectingAndEditing(store(parent.createProject(Folder.class, "nested")));
+        followsHttpChanges(r.jenkins, "credentials/");
+        followsHttpChanges(team, team.getUrl() + "credentials/");
+
+        Folder folder = r.jenkins.createProject(Folder.class, "created");
+        store(folder).addCredentials(Domain.global(), credentials("entire", SLUG, INSTALLATION));
+        String config = folder.getConfigFile().asString();
+        assertThat(configures(SLUG, INSTALLATION), is(true));
+
+        folder.delete();
+        assertThat(configures(SLUG, INSTALLATION), is(false));
+
+        Folder restored = (Folder) r.jenkins.createProjectFromXML(
+                "restored", new ByteArrayInputStream(config.getBytes(StandardCharsets.UTF_8)));
+        assertThat(configures(SLUG, INSTALLATION), is(true));
+
+        Folder copy = r.jenkins.copy(restored, "copy");
+        restored.delete();
+        assertThat(configures(SLUG, INSTALLATION), is(true));
+
+        copy.delete();
+        assertThat(configures(SLUG, INSTALLATION), is(false));
+
+        Folder from = r.jenkins.createProject(Folder.class, "from");
+        Folder to = r.jenkins.createProject(Folder.class, "to");
+        Folder movable = from.createProject(Folder.class, "team");
+        store(movable).addCredentials(Domain.global(), credentials("entire", SLUG, INSTALLATION));
+        assertThat(configures(SLUG, INSTALLATION), is(true));
+
+        movable.renameTo("renamed");
+        assertThat(configures(SLUG, INSTALLATION), is(true));
+        Folder moved = Items.move(movable, to);
+        assertThat(configures(SLUG, INSTALLATION), is(true));
+
+        moved.delete();
+        assertThat(configures(SLUG, INSTALLATION), is(false));
     }
 
     private void followsConnectingAndEditing(CredentialsStore store) throws Exception {
@@ -96,17 +140,6 @@ class ConfiguredInstallationsTest {
         assertThat(configures(SLUG, MOVED), is(false));
     }
 
-    @Test
-    void followsCredentialsAddedEditedAndDeletedOverHttpInTheSystemStore() throws Exception {
-        followsHttpChanges(r.jenkins, "credentials/");
-    }
-
-    @Test
-    void followsCredentialsAddedEditedAndDeletedOverHttpInAFolderStore() throws Exception {
-        Folder folder = r.jenkins.createProject(Folder.class, "team");
-        followsHttpChanges(folder, folder.getUrl() + "credentials/");
-    }
-
     private void followsHttpChanges(ModelObject context, String credentialsUrl) throws Exception {
         String domain =
                 credentialsUrl + "store/" + store(context).getStoreAction().getUrlName() + "/domain/_/";
@@ -123,68 +156,6 @@ class ConfiguredInstallationsTest {
             post(wc, domain + "credential/entire/doDelete", null);
             assertThat(configures(SLUG, MOVED), is(false));
         }
-    }
-
-    @Test
-    void followsFoldersCreatedAndDeleted() throws Exception {
-        Folder folder = r.jenkins.createProject(Folder.class, "team");
-        store(folder).addCredentials(Domain.global(), credentials("entire", SLUG, INSTALLATION));
-        String config = folder.getConfigFile().asString();
-        assertThat(configures(SLUG, INSTALLATION), is(true));
-
-        folder.delete();
-        assertThat(configures(SLUG, INSTALLATION), is(false));
-
-        Folder restored = (Folder) r.jenkins.createProjectFromXML(
-                "restored", new ByteArrayInputStream(config.getBytes(StandardCharsets.UTF_8)));
-        assertThat(configures(SLUG, INSTALLATION), is(true));
-
-        Folder copy = r.jenkins.copy(restored, "copy");
-        restored.delete();
-        assertThat(configures(SLUG, INSTALLATION), is(true));
-
-        copy.delete();
-        assertThat(configures(SLUG, INSTALLATION), is(false));
-    }
-
-    @Test
-    void foldersKeepTheirInstallationsWhenMovedOrRenamed() throws Exception {
-        Folder from = r.jenkins.createProject(Folder.class, "from");
-        Folder to = r.jenkins.createProject(Folder.class, "to");
-        Folder folder = from.createProject(Folder.class, "team");
-        store(folder).addCredentials(Domain.global(), credentials("entire", SLUG, INSTALLATION));
-        assertThat(configures(SLUG, INSTALLATION), is(true));
-
-        folder.renameTo("renamed");
-        assertThat(configures(SLUG, INSTALLATION), is(true));
-        Folder moved = Items.move(folder, to);
-        assertThat(configures(SLUG, INSTALLATION), is(true));
-
-        moved.delete();
-        assertThat(configures(SLUG, INSTALLATION), is(false));
-    }
-
-    @Test
-    void findsACredentialAddedWithoutAnEventWhenADeliveryMissesIt() {
-        Installation installation = new Installation(SLUG, INSTALLATION);
-        assertThat(configures(SLUG, INSTALLATION), is(false));
-        SilentProvider.CREDENTIALS.add(credentials("silent", SLUG, INSTALLATION));
-        assertThat(configures(SLUG, INSTALLATION), is(false));
-
-        assertThat(cache().find(found -> found.contains(installation)).contains(installation), is(false));
-        clock.advance(ConfiguredInstallations.MISS_RESCAN_INTERVAL);
-        assertThat(cache().find(found -> found.contains(installation)).contains(installation), is(true));
-    }
-
-    @Test
-    void forgetsACredentialRemovedWithoutAnEventOnceTheScanIsOld() {
-        SilentProvider.CREDENTIALS.add(credentials("silent", SLUG, INSTALLATION));
-        assertThat(configures(SLUG, INSTALLATION), is(true));
-        SilentProvider.CREDENTIALS.clear();
-        assertThat(configures(SLUG, INSTALLATION), is(true));
-
-        clock.advance(ConfiguredInstallations.MAX_AGE);
-        assertThat(configures(SLUG, INSTALLATION), is(false));
     }
 
     private static ConfiguredInstallations cache() {
