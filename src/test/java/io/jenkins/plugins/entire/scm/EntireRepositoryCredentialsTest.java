@@ -41,57 +41,41 @@ class EntireRepositoryCredentialsTest {
     }
 
     @Test
-    void mintsARepositoryScopedTokenOnTheController(JenkinsRule r) throws Exception {
-        EntireRepositoryCredentials credentials = new EntireRepositoryCredentials(entire.register(), "repo_1");
+    void mintsOnTheControllerAndHandsAgentsOnlyATokenWithThirtyMinutesLeft(JenkinsRule r) throws Exception {
+        EntirePluginCredentials plugin = entire.register();
 
+        EntireRepositoryCredentials credentials = new EntireRepositoryCredentials(plugin, "repo_1");
         assertThat(credentials.getId(), is(FakeEntire.CREDENTIALS_ID));
         assertThat(credentials.getUsername(), is("x-access-token"));
         assertThat(credentials.getPassword().getPlainText(), is(FakeEntire.token("repo_1")));
         assertThat(entire.mints, is(List.of("repo_1 {\"contents\":\"read\"}")));
-    }
 
-    @Test
-    void agentSnapshotsCarryOnlyTheToken(JenkinsRule r) throws Exception {
-        EntirePluginCredentials plugin = entire.register();
-        EntireRepositoryCredentials live = new EntireRepositoryCredentials(plugin, "repo_1");
-
+        EntireRepositoryCredentials live = new EntireRepositoryCredentials(plugin, "repo_2");
         StandardCredentials snapshot = CredentialsProvider.snapshot(StandardCredentials.class, live);
-
         assertThat(snapshot, instanceOf(StandardUsernamePasswordCredentials.class));
         byte[] serialized = serialize(snapshot);
         assertNoPrivateKey(serialized);
         assertNoPrivateKey(Jenkins.XSTREAM2.toXML(snapshot).getBytes(StandardCharsets.UTF_8));
         assertNoPrivateKey(serialize(live));
-
         StandardUsernamePasswordCredentials onAgent = (StandardUsernamePasswordCredentials)
                 new ObjectInputStream(new ByteArrayInputStream(serialized)).readObject();
         assertThat(onAgent.getUsername(), is("x-access-token"));
-        assertThat(onAgent.getPassword().getPlainText(), is(FakeEntire.token("repo_1")));
-        assertThat(entire.mints.size(), is(1));
-    }
-
-    @Test
-    void agentSnapshotsGetATokenWithAtLeastThirtyMinutesLeft(JenkinsRule r) throws Exception {
-        entire.tokenLifetime = Duration.ofMinutes(20);
-        EntireRepositoryCredentials live = new EntireRepositoryCredentials(entire.register(), "repo_1");
-
-        live.getPassword();
-        live.getPassword();
-        assertThat(entire.mints.size(), is(1));
-
-        CredentialsProvider.snapshot(StandardCredentials.class, live);
+        assertThat(onAgent.getPassword().getPlainText(), is(FakeEntire.token("repo_2")));
         assertThat(entire.mints.size(), is(2));
-    }
 
-    @Test
-    void deserializedLiveCredentialsCannotMint(JenkinsRule r) throws Exception {
-        EntireRepositoryCredentials live = new EntireRepositoryCredentials(entire.register(), "repo_1");
+        entire.tokenLifetime = Duration.ofMinutes(20);
+        EntireRepositoryCredentials shortLived = new EntireRepositoryCredentials(plugin, "repo_3");
+        shortLived.getPassword();
+        shortLived.getPassword();
+        assertThat(entire.mints.size(), is(3));
+        CredentialsProvider.snapshot(StandardCredentials.class, shortLived);
+        assertThat(entire.mints.size(), is(4));
 
-        EntireRepositoryCredentials copy = (EntireRepositoryCredentials)
-                new ObjectInputStream(new ByteArrayInputStream(serialize(live))).readObject();
-
+        EntireRepositoryCredentials copy = (EntireRepositoryCredentials) new ObjectInputStream(
+                        new ByteArrayInputStream(serialize(new EntireRepositoryCredentials(plugin, "repo_4"))))
+                .readObject();
         assertThrows(IllegalStateException.class, copy::getPassword);
-        assertThat(entire.mints, is(List.of()));
+        assertThat(entire.mints.size(), is(4));
     }
 
     private void assertNoPrivateKey(byte[] bytes) {
