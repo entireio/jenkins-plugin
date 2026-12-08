@@ -85,12 +85,13 @@ final class ReceiptVerifier {
             throw new InvalidReceiptException("its signature is invalid");
         }
 
+        String receiptTemplate = string(claims, "template");
+        if (!template.equals(receiptTemplate)) {
+            throw new InvalidReceiptException("it names template " + receiptTemplate + ", not " + template);
+        }
         String pluginSlug = string(claims, "plugin_id");
-        if (pluginSlug == null
-                || !pluginSlug.startsWith(template + "-")
-                || pluginSlug.length() == template.length() + 1) {
-            throw new InvalidReceiptException(
-                    "it names plugin " + pluginSlug + ", which is not a " + template + " instance");
+        if (pluginSlug == null || pluginSlug.isEmpty()) {
+            throw new InvalidReceiptException("it names no plugin");
         }
         if (!("urn:entire:plugin:" + pluginSlug).equals(string(claims, "aud"))) {
             throw new InvalidReceiptException("its audience is not plugin " + pluginSlug);

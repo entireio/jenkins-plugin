@@ -77,14 +77,34 @@ class ReceiptVerifierTest {
     }
 
     @Test
-    void refusesAPluginThatIsNotAnInstanceOfTheTemplate() {
+    void refusesAnotherTemplate() {
         assertThat(
-                rejection(receipt(c ->
-                        c.element("plugin_id", "teamcity-01jx").element("aud", "urn:entire:plugin:teamcity-01jx"))),
-                containsString("not a jenkins instance"));
+                rejection(receipt(c -> c.element("template", "teamcity"))),
+                containsString("names template teamcity, not jenkins"));
+    }
+
+    @Test
+    void refusesAReceiptWithoutATemplate() {
+        assertThat(rejection(receipt(c -> c.remove("template"))), containsString("names template null"));
+    }
+
+    @Test
+    void acceptsAPluginSlugThatDoesNotStartWithTheTemplate() throws Exception {
+        String slug = "acme-ci-01jx";
+        ReceiptVerifier.Receipt receipt =
+                verify(receipt(c -> c.element("plugin_id", slug).element("aud", "urn:entire:plugin:" + slug)));
+
+        assertThat(receipt.pluginSlug(), is(slug));
+    }
+
+    @Test
+    void refusesAReceiptWithoutAPlugin() {
         assertThat(
-                rejection(receipt(c -> c.element("plugin_id", "jenkins").element("aud", "urn:entire:plugin:jenkins"))),
-                containsString("not a jenkins instance"));
+                rejection(receipt(c -> {
+                    c.remove("plugin_id");
+                    c.element("aud", "urn:entire:plugin:null");
+                })),
+                containsString("names no plugin"));
     }
 
     @Test
@@ -151,6 +171,7 @@ class ReceiptVerifierTest {
                 .element("sub", installationId)
                 .element("installation_id", installationId)
                 .element("plugin_id", slug)
+                .element("template", "jenkins")
                 .element("action", "install")
                 .element("project_id", "01JXPROJECT0000000000000000")
                 .element("state", state)
