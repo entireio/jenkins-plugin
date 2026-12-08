@@ -1,0 +1,11 @@
+The security check raised some issues after we submitted this plugin to jenkins: https://github.com/jenkins-infra/repository-permissions-updater/issues/5511
+
+Can you review the issues and give me your recommendation for each.
+
+---
+
+Start with the two recommended @POST additions
+
+---
+
+commit
