@@ -64,24 +64,7 @@ class EntireGlueTest {
     }
 
     @Test
-    void aWebhookRefEventDiscoversANewBranch(JenkinsRule r) throws Exception {
-        entire.register();
-        WorkflowMultiBranchProject project = project(r);
-        assertThat(project.getItem("hotfix"), nullValue());
-
-        String sha = repository.write("hotfix", "fix.txt", "fix");
-        ExtensionList.lookupSingleton(EntireWebhookTrigger.class).onEvent(refCreated("refs/heads/hotfix", sha));
-
-        long deadline = System.currentTimeMillis() + 60_000;
-        while (project.getItem("hotfix") == null && System.currentTimeMillis() < deadline) {
-            Thread.sleep(100);
-        }
-        r.waitUntilNoActivity();
-        r.assertLogContains(sha, lastBuild(r, project, "hotfix"));
-    }
-
-    @Test
-    void checksReportToTheBuiltCommitAndBranch(JenkinsRule r) throws Exception {
+    void checksReportToTheBuiltCommitAndBranchAndAWebhookRefEventDiscoversANewBranch(JenkinsRule r) throws Exception {
         entire.register();
         WorkflowMultiBranchProject project = project(r);
         EntireSCMCheckTargetResolver resolver = ExtensionList.lookupSingleton(EntireSCMCheckTargetResolver.class);
@@ -96,6 +79,21 @@ class EntireGlueTest {
                         FakeEntire.CREDENTIALS_ID, "repo_1", repository.sha("feature"), "feature"))));
         assertThat(resolver.isApplicable(project.getItem("main")), is(true));
         assertThat(resolver.isApplicable(r.createProject(WorkflowJob.class, "standalone")), is(false));
+        assertThat(project.getItem("hotfix"), nullValue());
+
+        String sha = repository.write("hotfix", "fix.txt", "fix");
+        ExtensionList.lookupSingleton(EntireWebhookTrigger.class).onEvent(refCreated("refs/heads/hotfix", sha));
+
+        long deadline = System.currentTimeMillis() + 60_000;
+        while (project.getItem("hotfix") == null && System.currentTimeMillis() < deadline) {
+            Thread.sleep(100);
+        }
+        r.waitUntilNoActivity();
+        WorkflowRun hotfix = lastBuild(r, project, "hotfix");
+        r.assertLogContains(sha, hotfix);
+        assertThat(
+                resolver.resolve(hotfix),
+                is(Optional.of(new EntireCheckTarget(FakeEntire.CREDENTIALS_ID, "repo_1", sha, "hotfix"))));
     }
 
     private static WorkflowMultiBranchProject project(JenkinsRule r) throws Exception {
