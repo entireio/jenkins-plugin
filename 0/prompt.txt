@@ -1,0 +1,25 @@
+What is the  @POST annotation
+
+---
+
+So why couldn't we use it for the webhook endpoint?
+
+---
+
+I don't think a POST only URL returning 404 on a GET is a worse response.
+
+---
+
+yes, make it
+
+---
+
+Should we give more detail on why we suppress?
+
+---
+
+Is that how other jenkins plugins mark suppresssions?
+
+---
+
+commit
