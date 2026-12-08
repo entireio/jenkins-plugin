@@ -1,0 +1,9 @@
+add a LICENSE file with a compatible LICENSE
+
+---
+
+Here's what we use for our CLI: https://github.com/entireio/cli/blob/main/LICENSE
+
+---
+
+commit
