@@ -1,0 +1,7 @@
+{
+  "tool_use_id": "toolu_01FYY9gsd95bkEBoVJBvDpQZ",
+  "agent_id": "a49f701e16a93155c",
+  "subagent_type": "general-purpose",
+  "task_description": "Merge EntireRepositoryCredentialsTest tests",
+  "started_at": "2026-12-08T12:09:52.304481+11:00"
+}
