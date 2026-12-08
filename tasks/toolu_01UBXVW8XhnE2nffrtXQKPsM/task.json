@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01UBXVW8XhnE2nffrtXQKPsM",
+  "agent_id": "a047ac9a6a7f43ac1",
+  "subagent_type": "general-purpose",
+  "task_description": "Use receipt template claim",
+  "token_usage": {
+    "input_tokens": 34,
+    "cache_creation_tokens": 75784,
+    "cache_read_tokens": 1008118,
+    "output_tokens": 7241,
+    "api_call_count": 17
+  },
+  "started_at": "2026-12-08T11:58:23.012928+11:00",
+  "completed_at": "2026-12-08T12:01:55.238784+11:00"
+}
