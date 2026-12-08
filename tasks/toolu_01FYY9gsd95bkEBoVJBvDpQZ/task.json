@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01FYY9gsd95bkEBoVJBvDpQZ",
+  "agent_id": "a49f701e16a93155c",
+  "subagent_type": "general-purpose",
+  "task_description": "Merge EntireRepositoryCredentialsTest tests",
+  "token_usage": {
+    "input_tokens": 26,
+    "cache_creation_tokens": 65693,
+    "cache_read_tokens": 804673,
+    "output_tokens": 12384,
+    "api_call_count": 13
+  },
+  "started_at": "2026-12-08T12:09:52.304481+11:00",
+  "completed_at": "2026-12-08T12:13:09.559256+11:00"
+}
