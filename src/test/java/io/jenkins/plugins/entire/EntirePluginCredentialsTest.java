@@ -29,26 +29,7 @@ class EntirePluginCredentialsTest {
     private static final String MANAGE = "https://entire.com/gh/acme/-/settings/plugins/jenkins-acme/installed";
 
     @Test
-    void storesPrivateKeyEncrypted(JenkinsRule r) throws Exception {
-        Ed25519KeyPair pair = Ed25519KeyPair.generate();
-        SystemCredentialsProvider provider = SystemCredentialsProvider.getInstance();
-        provider.getCredentials().add(credentials(pair));
-        provider.save();
-
-        String xml = Files.readString(r.jenkins.getRootDir().toPath().resolve("credentials.xml"));
-        assertThat(xml, not(containsString("PRIVATE KEY")));
-        assertThat(xml, containsString(pair.getPublicKey()));
-
-        SystemCredentialsProvider reloaded = (SystemCredentialsProvider) Jenkins.XSTREAM2.fromXML(xml);
-        EntirePluginCredentials loaded =
-                (EntirePluginCredentials) reloaded.getCredentials().get(0);
-        assertThat(loaded.getPublicKey(), is(pair.getPublicKey()));
-        assertThat(
-                loaded.getPrivateKey().getPlainText(), is(pair.getPrivateKey().getPlainText()));
-    }
-
-    @Test
-    void createDialogShowsTheGeneratedPublicKey(JenkinsRule r) throws Exception {
+    void createdCredentialIsStoredEncryptedAndKeepsItsKeyPairWhenUpdated(JenkinsRule r) throws Exception {
         try (JenkinsRule.WebClient wc = r.createWebClient()) {
             HtmlPage dialog = dialog(wc, DOMAIN + "dialog2?kind=" + EntirePluginCredentials.class.getName());
             String shown = dialog.querySelector(".entire-public-key").getTextContent();
@@ -61,37 +42,40 @@ class EntirePluginCredentialsTest {
 
             List<EntirePluginCredentials> saved = stored();
             assertThat(saved, hasSize(1));
-            assertThat(saved.get(0).getId(), is("entire"));
-            assertThat(saved.get(0).getPublicKey(), is(shown));
-            assertThat(saved.get(0).getPluginSlug(), is("jenkins-acme"));
-            assertThat(saved.get(0).getInstallationId(), is("ins_01ABC"));
-            assertThat(saved.get(0).getCoreUrl(), is("https://us.auth.entire.io"));
-        }
-    }
+            EntirePluginCredentials created = saved.get(0);
+            assertThat(created.getId(), is("entire"));
+            assertThat(created.getPublicKey(), is(shown));
+            assertThat(created.getPluginSlug(), is("jenkins-acme"));
+            assertThat(created.getInstallationId(), is("ins_01ABC"));
+            assertThat(created.getCoreUrl(), is("https://us.auth.entire.io"));
+            String privateKey = created.getPrivateKey().getPlainText();
 
-    @Test
-    void updateDialogKeepsTheKeyPair(JenkinsRule r) throws Exception {
-        Ed25519KeyPair pair = Ed25519KeyPair.generate();
-        EntirePluginCredentials existing = credentials(pair);
-        existing.setManageUrl(MANAGE);
-        SystemCredentialsProvider.getInstance().getCredentials().add(existing);
+            String xml = Files.readString(r.jenkins.getRootDir().toPath().resolve("credentials.xml"));
+            assertThat(xml, not(containsString("PRIVATE KEY")));
+            assertThat(xml, containsString(shown));
 
-        try (JenkinsRule.WebClient wc = r.createWebClient()) {
-            HtmlPage dialog = dialog(wc, DOMAIN + "credential/entire/updateDialog");
-            assertThat(dialog.querySelector(".entire-public-key").getTextContent(), is(pair.getPublicKey()));
+            SystemCredentialsProvider reloaded = (SystemCredentialsProvider) Jenkins.XSTREAM2.fromXML(xml);
+            EntirePluginCredentials loaded =
+                    (EntirePluginCredentials) reloaded.getCredentials().get(0);
+            assertThat(loaded.getPublicKey(), is(shown));
+            assertThat(loaded.getPrivateKey().getPlainText(), is(privateKey));
+
+            created.setManageUrl(MANAGE);
+            dialog = dialog(wc, DOMAIN + "credential/entire/updateDialog");
+            assertThat(dialog.querySelector(".entire-public-key").getTextContent(), is(shown));
 
             post(wc, DOMAIN + "credential/entire/updateSubmit", submitted(dialog, "entire", "updated"));
-        }
 
-        EntirePluginCredentials saved = stored().get(0);
-        assertThat(saved.getDescription(), is("updated"));
-        assertThat(saved.getPublicKey(), is(pair.getPublicKey()));
-        assertThat(saved.getPrivateKey().getPlainText(), is(pair.getPrivateKey().getPlainText()));
-        assertThat(saved.getManageUrl(), is(MANAGE));
+            EntirePluginCredentials updated = stored().get(0);
+            assertThat(updated.getDescription(), is("updated"));
+            assertThat(updated.getPublicKey(), is(shown));
+            assertThat(updated.getPrivateKey().getPlainText(), is(privateKey));
+            assertThat(updated.getManageUrl(), is(MANAGE));
+        }
     }
 
     @Test
-    void keepsOnlyAWebPageAsTheManageUrl(JenkinsRule r) {
+    void keepsOnlyAWebPageAsTheManageUrl() {
         EntirePluginCredentials credentials = credentials(Ed25519KeyPair.generate());
 
         credentials.setManageUrl("javascript:alert(1)");
@@ -102,7 +86,7 @@ class EntirePluginCredentialsTest {
     }
 
     @Test
-    void clientNeedsTheInstallationDetails(JenkinsRule r) {
+    void clientNeedsTheInstallationDetails() {
         EntirePluginCredentials credentials = credentials(Ed25519KeyPair.generate());
         credentials.setPluginSlug("jenkins-acme");
         credentials.setCoreUrl("https://us.auth.entire.io");
