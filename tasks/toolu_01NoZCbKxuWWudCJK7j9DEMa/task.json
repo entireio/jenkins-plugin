@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01NoZCbKxuWWudCJK7j9DEMa",
+  "agent_id": "a97ac7de4673013aa",
+  "subagent_type": "general-purpose",
+  "task_description": "Merge EntireWebhookActionTest tests",
+  "token_usage": {
+    "input_tokens": 18,
+    "cache_creation_tokens": 80724,
+    "cache_read_tokens": 629449,
+    "output_tokens": 18129,
+    "api_call_count": 9
+  },
+  "started_at": "2026-12-08T12:04:21.98101+11:00",
+  "completed_at": "2026-12-08T12:08:46.651322+11:00"
+}

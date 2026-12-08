@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01XMBkzfSArDgxMH66thkWsn",
+  "agent_id": "af9a4813a97383661",
+  "subagent_type": "general-purpose",
+  "task_description": "Merge EntireSCMSourceTest tests",
+  "token_usage": {
+    "input_tokens": 24,
+    "cache_creation_tokens": 82180,
+    "cache_read_tokens": 892233,
+    "output_tokens": 16529,
+    "api_call_count": 12
+  },
+  "started_at": "2026-12-08T12:04:21.867155+11:00",
+  "completed_at": "2026-12-08T12:08:29.774651+11:00"
+}

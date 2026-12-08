@@ -1,0 +1,7 @@
+{
+  "tool_use_id": "toolu_017AwsmnCbEWKsTSTcrMx729",
+  "agent_id": "a9bc917db39bea898",
+  "subagent_type": "general-purpose",
+  "task_description": "Merge EntirePluginCredentialsTest tests",
+  "started_at": "2026-12-08T12:08:45.984997+11:00"
+}
