@@ -61,7 +61,14 @@ public final class IssuerKeys {
      * @throws UnavailableException when the keys could not be fetched and no cached key matches
      */
     public PublicKey key(String issuer, String kid) throws UnavailableException, InterruptedException {
-        return byIssuer.computeIfAbsent(issuer, KeySet::new).key(kid);
+        KeySet keySet = byIssuer.computeIfAbsent(issuer, KeySet::new);
+        try {
+            return keySet.key(kid);
+        } finally {
+            if (keySet.neverFetched()) {
+                byIssuer.remove(issuer, keySet);
+            }
+        }
     }
 
     private final class KeySet {
@@ -105,6 +112,10 @@ public final class IssuerKeys {
                 return cached;
             }
             throw new UnavailableException("Could not fetch Entire signing keys from " + url, failure);
+        }
+
+        synchronized boolean neverFetched() {
+            return fetchedAt == null;
         }
 
         private Map<String, PublicKey> fetch() throws IOException, InterruptedException {
