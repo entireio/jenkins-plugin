@@ -12,10 +12,7 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.util.Base64;
 import org.junit.jupiter.api.Test;
-import org.jvnet.hudson.test.JenkinsRule;
-import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
-@WithJenkins
 class Ed25519KeyPairTest {
     // RFC 8410 sections 10.1 and 10.3.
     private static final String RFC_PRIVATE =
@@ -24,7 +21,7 @@ class Ed25519KeyPairTest {
             "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=\n-----END PUBLIC KEY-----\n";
 
     @Test
-    void generatesPemEncodedPair(JenkinsRule r) {
+    void generatesPemEncodedPair() {
         Ed25519KeyPair pair = Ed25519KeyPair.generate();
 
         assertThat(pair.getPublicKey(), startsWith("-----BEGIN PUBLIC KEY-----\n"));
@@ -34,14 +31,14 @@ class Ed25519KeyPairTest {
     }
 
     @Test
-    void acceptsKeysInOpenSslFormat(JenkinsRule r) {
+    void acceptsKeysInOpenSslFormat() {
         Ed25519KeyPair pair = Ed25519KeyPair.of(Secret.fromString(RFC_PRIVATE), RFC_PUBLIC);
 
         assertThat(pair.getPublicKey(), is(RFC_PUBLIC.strip()));
     }
 
     @Test
-    void rejectsKeysFromDifferentPairs(JenkinsRule r) {
+    void rejectsKeysFromDifferentPairs() {
         Ed25519KeyPair other = Ed25519KeyPair.generate();
 
         IllegalArgumentException e = assertThrows(
@@ -51,8 +48,10 @@ class Ed25519KeyPairTest {
     }
 
     @Test
-    void rejectsNonEd25519Keys(JenkinsRule r) throws Exception {
-        KeyPair rsa = KeyPairGenerator.getInstance("RSA").generateKeyPair();
+    void rejectsNonEd25519Keys() throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(1024);
+        KeyPair rsa = generator.generateKeyPair();
         String rsaPublic = "-----BEGIN PUBLIC KEY-----\n"
                 + Base64.getMimeEncoder().encodeToString(rsa.getPublic().getEncoded())
                 + "\n-----END PUBLIC KEY-----";
@@ -62,7 +61,7 @@ class Ed25519KeyPairTest {
     }
 
     @Test
-    void rejectsTextThatIsNotPem(JenkinsRule r) {
+    void rejectsTextThatIsNotPem() {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> Ed25519KeyPair.of(Secret.fromString(RFC_PRIVATE), "ssh-ed25519 AAAA"));
