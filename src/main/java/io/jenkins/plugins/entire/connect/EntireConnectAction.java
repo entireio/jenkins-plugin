@@ -173,6 +173,7 @@ public class EntireConnectAction implements RootAction {
                 + (credentialId == null ? "" : "&credential=" + encode(credentialId));
     }
 
+    @SuppressWarnings("lgtm[jenkins/csrf]")
     public void doIndex(
             StaplerRequest2 req,
             StaplerResponse2 rsp,
@@ -183,6 +184,7 @@ public class EntireConnectAction implements RootAction {
     }
 
     /** Sends the browser on to Entire once the connection is prepared. */
+    @SuppressWarnings("lgtm[jenkins/csrf]")
     public void doContinue(
             StaplerRequest2 req,
             StaplerResponse2 rsp,
@@ -275,6 +277,8 @@ public class EntireConnectAction implements RootAction {
                 "/" + path(base.isRedirect() ? "continue" : "", place.context(), id));
     }
 
+    // Entire redirects the browser here, so this takes GET; the state kept in this session stops forged requests.
+    @SuppressWarnings("lgtm[jenkins/csrf]")
     public HttpResponse doCallback(
             StaplerRequest2 req,
             @QueryParameter String state,
@@ -318,6 +322,7 @@ public class EntireConnectAction implements RootAction {
     }
 
     /** Shows a new connection, and what to do with it next. */
+    @SuppressWarnings("lgtm[jenkins/csrf]")
     public void doConnected(
             StaplerRequest2 req,
             StaplerResponse2 rsp,
@@ -326,7 +331,7 @@ public class EntireConnectAction implements RootAction {
             @QueryParameter boolean created)
             throws IOException, ServletException {
         Place place = place(context);
-        place.acl().checkPermission(CredentialsProvider.VIEW);
+        place.acl().checkAnyPermission(CredentialsProvider.CREATE, CredentialsProvider.UPDATE);
         EntirePluginCredentials credentials = requireEntireCredentials(place, Util.fixEmptyAndTrim(credential));
         req.getView(new ConnectedPage(place, credentials, created), "index.jelly")
                 .forward(req, rsp);

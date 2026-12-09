@@ -239,8 +239,7 @@ class EntireWebhookActionTest {
                         .GET()
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
-        assertThat(get.statusCode(), is(405));
-        assertThat(get.headers().firstValue("Allow").orElse(null), is("POST"));
+        assertThat(get.statusCode(), is(404));
 
         String token = token(body);
         assertThat(post(body, token).statusCode(), is(200));

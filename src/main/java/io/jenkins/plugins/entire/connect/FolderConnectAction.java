@@ -34,7 +34,9 @@ public final class FolderConnectAction implements Action {
         return EntireConnectAction.URL_NAME;
     }
 
+    @SuppressWarnings("lgtm[jenkins/csrf]")
     public HttpResponse doIndex() {
+        folder.checkPermission(CredentialsProvider.CREATE);
         return HttpResponses.redirectViaContextPath("/" + EntireConnectAction.path("", folder.getFullName(), null));
     }
 

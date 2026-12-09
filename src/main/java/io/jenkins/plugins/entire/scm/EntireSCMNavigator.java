@@ -37,6 +37,7 @@ import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.QueryParameter;
+import org.kohsuke.stapler.verb.POST;
 
 /** Every repository of one Entire plugin installation. */
 public class EntireSCMNavigator extends SCMNavigator {
@@ -150,6 +151,7 @@ public class EntireSCMNavigator extends SCMNavigator {
             return "Scans every repository an installation of your Entire plugin covers.";
         }
 
+        @POST
         public ListBoxModel doFillCredentialsIdItems(
                 @AncestorInPath Item context, @QueryParameter String credentialsId) {
             return EntireSCMSource.pluginCredentialsItems(context, credentialsId);

@@ -24,6 +24,8 @@ public final class Ed25519KeyPair implements Serializable {
     private static final String PUBLIC_LABEL = "PUBLIC KEY";
 
     private final Secret privateKey;
+
+    @SuppressWarnings("lgtm[jenkins/plaintext-storage]")
     private final String publicKey;
 
     private Ed25519KeyPair(PrivateKey privateKey, PublicKey publicKey) {
