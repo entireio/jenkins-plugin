@@ -1,0 +1,5 @@
+https://github.com/jenkins-infra/repository-permissions-updater/issues/5511#issuecomment-7535980811 - the jenkins security scan flagged one last issue, seems like a false positive
+
+---
+
+commit
