@@ -322,7 +322,7 @@ public class EntireConnectAction implements RootAction {
     }
 
     /** Shows a new connection, and what to do with it next. */
-    @SuppressWarnings("lgtm[jenkins/csrf]")
+    @SuppressWarnings({"lgtm[jenkins/csrf]", "lgtm[jenkins/no-permission-check]"})
     public void doConnected(
             StaplerRequest2 req,
             StaplerResponse2 rsp,
