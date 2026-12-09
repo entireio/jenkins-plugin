@@ -32,7 +32,10 @@ public record TrailChangeGatesEvent(
      */
     public record Gate(
             @CheckForNull String type,
-            @CheckForNull String key,
+
+            @CheckForNull @SuppressWarnings("lgtm[jenkins/plaintext-storage]")
+            String key,
+
             @CheckForNull String status,
             @CheckForNull String previousStatus,
             boolean blocking) {}

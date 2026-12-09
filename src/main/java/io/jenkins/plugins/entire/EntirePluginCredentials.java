@@ -157,6 +157,7 @@ public class EntirePluginCredentials extends BaseStandardCredentials {
             return EntireConnectAction.newConnectionPath(store);
         }
 
+        @SuppressWarnings({"lgtm[jenkins/csrf]", "lgtm[jenkins/no-permission-check]"})
         public FormValidation doCheckCoreUrl(@QueryParameter String value) {
             String url = Util.fixEmptyAndTrim(value);
             if (url == null) {

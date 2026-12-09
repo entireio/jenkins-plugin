@@ -61,6 +61,7 @@ import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 class EntireConnectActionTest {
     private static final String PAGE = "entire-connect/?context=&credential=entire";
     private static final String NEW = "entire-connect/?context=";
+    private static final String CONNECTED = "entire-connect/connected?context=&credential=entire";
     private static final String SLUG = ReceiptVerifierTest.SLUG;
     private static final String INSTALLATION = "ins_01ABC";
     private static final String HANDLE = "3f1c9a52-7d0e-4b8a-9c61-2e5b8f0d4a17";
@@ -414,7 +415,10 @@ class EntireConnectActionTest {
         r.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy()
                 .grant(Jenkins.READ)
                 .everywhere()
-                .to("reader", "creator", "updater")
+                .to("reader", "viewer", "creator", "updater")
+                .grant(CredentialsProvider.VIEW)
+                .everywhere()
+                .to("viewer")
                 .grant(CredentialsProvider.VIEW, CredentialsProvider.CREATE)
                 .everywhere()
                 .to("creator")
@@ -426,8 +430,13 @@ class EntireConnectActionTest {
             assertThat(wc.goTo(NEW).getWebResponse().getStatusCode(), is(403));
             assertThat(wc.goTo(PAGE).getWebResponse().getStatusCode(), is(403));
         }
+        try (JenkinsRule.WebClient wc = webClient().login("viewer")) {
+            wc.setThrowExceptionOnFailingStatusCode(false);
+            assertThat(wc.goTo(CONNECTED).getWebResponse().getStatusCode(), is(403));
+        }
         try (JenkinsRule.WebClient wc = webClient().login("creator")) {
             assertThat(wc.goTo(NEW).getFormByName("entire-connect"), notNullValue());
+            assertThat(wc.goTo(CONNECTED).getElementById("entire-connection"), notNullValue());
             wc.setThrowExceptionOnFailingStatusCode(false);
             assertThat(wc.goTo(PAGE).getWebResponse().getStatusCode(), is(403));
         }
