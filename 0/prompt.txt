@@ -1,0 +1,17 @@
+summarise the remainder
+
+---
+
+FolderConnectAction.doIndex  - should this also check permissions?
+
+---
+
+I'm leaning that way, yes.  What other endpoints should we actually do something about when you look into it properly.
+
+---
+
+Make the remaining changes now
+
+---
+
+commit
