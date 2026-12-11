@@ -22,8 +22,15 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
+      - run: |
+          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+            echo "::error::main has moved on since this run started. Run the workflow again to release the latest commit."
+            exit 1
+          fi
       - id: version
-        run: echo "version=$(mvn -B -ntp -q -Dset.changelist -DforceStdout help:evaluate -Dexpression=project.version)" >> "$GITHUB_OUTPUT"
+        run: |
+          version=$(mvn -B -ntp -q -Dset.changelist -DforceStdout help:evaluate -Dexpression=project.version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: mvn -B -ntp -Dset.changelist verify
       - env:
           GH_TOKEN: ${{ github.token }}
