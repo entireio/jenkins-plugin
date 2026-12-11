@@ -2,6 +2,10 @@
 
 Lets Jenkins build repositories hosted on Entire using [its plugin integration points](https://docs.entire.com/guides/api/plugins/overview).
 
+## Installation
+
+Download `entire.hpi` from the latest [GitHub release](https://github.com/entireio/jenkins-plugin/releases), then upload it under **Manage Jenkins » Plugins » Advanced settings » Deploy Plugin**.
+
 ## Setup
 
 Each Jenkins instance acts as its own private Entire plugin, identified by an Ed25519 key that Jenkins generates. **Connect to Entire** creates that plugin from Entire's Jenkins plugin template. You can also register it by hand.
@@ -83,3 +87,7 @@ Tools are managed with [mise](https://mise.jdx.dev): run `mise install` first.
 - `mvn verify` builds the `.hpi` and runs tests and static checks
 - `mvn spotless:apply` formats the code
 - `mise run deps:check` compares the Jenkins baseline, BOM and parent POM with the latest releases and lists open security warnings
+
+### Releasing
+
+Run the **Release** workflow on `main` from the repository's Actions tab. It builds and tests that commit, then publishes a GitHub release with the `.hpi`. Versions look like `1.43.vcb_c0b_1ec602b_`: the major version is `revision` in `pom.xml`, and the rest is the commit count and hash.
