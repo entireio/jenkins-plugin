@@ -1,0 +1,17 @@
+It's pushed, open a PR.  Does it need fancy naming?
+
+---
+
+Oh, it's a label, not a name?
+
+---
+
+And it will release after every merge to main
+
+---
+
+Take a look at cursor's comments on the PR
+
+---
+
+commit
