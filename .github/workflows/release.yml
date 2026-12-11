@@ -23,7 +23,7 @@ jobs:
           java-version: 21
           cache: maven
       - run: |
-          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
             echo "::error::main has moved on since this run started. Run the workflow again to release the latest commit."
             exit 1
           fi
