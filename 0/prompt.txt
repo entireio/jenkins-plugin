@@ -1,0 +1,5 @@
+It looks like our manage/entire-connect/ path doesn't add any/enough padding between the "Entire can send webhooks to" and the host name, e.g. "https://jenkins.partial.to"
+
+---
+
+commit
