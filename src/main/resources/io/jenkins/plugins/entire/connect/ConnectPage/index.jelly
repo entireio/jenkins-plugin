@@ -51,7 +51,7 @@
               <j:when test="${it.baseUrl.https}">
                 <p class="jenkins-checkbox">
                   <input type="checkbox" id="entire-webhooks" name="webhooks" value="true" checked="checked"/>
-                  <label for="entire-webhooks">${%Entire can send webhooks to} <code>${it.baseUrl.url}</code></label>
+                  <label for="entire-webhooks"><span>${%Entire can send webhooks to} <code>${it.baseUrl.url}</code></span></label>
                 </p>
                 <p class="jenkins-form-description">
                   ${%Untick this if that URL cannot be reached from the internet. Jenkins then scans for changes.}
